@@ -26,5 +26,9 @@ shellcheck -S warning deploy/*.sh
 deploy/regress-deploy-secrets.sh
 # Quest freeze period regression
 cd nextjs && node scripts/regress-quest-freeze-period.mjs
+# CI runs pre-commit checks regression
+cd nextjs && node scripts/regress-ci-runs-precommit-checks.mjs
+# Quest habit tap coins regression
+cd nextjs && node scripts/regress-quest-habit-tap-coins.mjs
 # Quest habit coin chip regression
 cd nextjs && node scripts/regress-quest-habit-coin-chip.mjs
