@@ -28,6 +28,7 @@ jobs:
           cache-dependency-path: nextjs/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npx tsc --noEmit
+      - run: scripts/check-waits.sh
       - run: node scripts/regress-forage-serving-rows.mjs
       - run: node scripts/regress-forage-percent-dv.mjs
       - run: node scripts/regress-number-field-backout.mjs
