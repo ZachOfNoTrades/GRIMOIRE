@@ -39,6 +39,7 @@ jobs:
       - run: node scripts/regress-llm-settings-header-wrap.mjs
       - run: node scripts/regress-quest-freeze-period.mjs
       - run: node scripts/regress-ci-runs-precommit-checks.mjs
+      - run: node scripts/regress-quest-habit-tap-coins.mjs
       - run: npm run build
       - run: shellcheck -S warning ../deploy/*.sh
       - run: ../deploy/regress-deploy-secrets.sh

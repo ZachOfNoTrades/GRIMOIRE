@@ -1,4 +1,5 @@
 import { Difficulty } from './task';
+import type { DifficultyMap, QuestFactors } from './settings';
 
 export interface Habit {
   id: string;
@@ -12,4 +13,14 @@ export interface Habit {
   // unaffected — those stay difficulty-driven from settings.
   manual_reward_override: number | null;
   ts_created: Date;
+}
+
+// Find the coins a Reward tap on a Habit adds
+export function habitRewardCoins(habit: Habit, factors: QuestFactors): number {
+  return Math.max(0, habit.manual_reward_override ?? factors[habit.difficulty] ?? 0);
+}
+
+// Find the coins a Damage tap on a Habit takes
+export function habitDamageCoins(habit: Habit, coinDamage: DifficultyMap): number {
+  return Math.max(0, coinDamage[habit.difficulty] ?? 0);
 }

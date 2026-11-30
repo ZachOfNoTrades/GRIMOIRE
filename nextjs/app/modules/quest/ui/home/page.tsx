@@ -51,13 +51,14 @@ import {
   DEFAULT_STREAK_FACTOR,
   DEFAULT_STREAK_CAP,
   DEFAULT_DAMAGE_FACTOR,
+  DEFAULT_COIN_DAMAGE,
   DEFAULT_HEALTH_DAMAGE,
   DEFAULT_NEGLECT_FACTOR,
   DEFAULT_NEGLECT_CAP,
   QuestFactors,
   DifficultyMap,
 } from "../../types/settings";
-import { Habit } from "../../types/habit";
+import { Habit, habitDamageCoins, habitRewardCoins } from "../../types/habit";
 import { selectOnFocus, focusOnEnter, submitOnEnter } from "@/lib/inputBehavior";
 import QuestCalendarWidget from "../../components/QuestCalendarWidget";
 import QuestTaskModal from "../../components/QuestTaskModal";
@@ -461,6 +462,7 @@ export default function QuestHomePage() {
   const [streakFactor, setStreakFactor] = useState<number>(DEFAULT_STREAK_FACTOR);
   const [streakCap, setStreakCap] = useState<number>(DEFAULT_STREAK_CAP);
   const [damageFactor, setDamageFactor] = useState<number>(DEFAULT_DAMAGE_FACTOR);
+  const [coinDamage, setCoinDamage] = useState<DifficultyMap>({ ...DEFAULT_COIN_DAMAGE });
   const [healthDamage, setHealthDamage] = useState<DifficultyMap>({ ...DEFAULT_HEALTH_DAMAGE });
   const [neglectFactor, setNeglectFactor] = useState<number>(DEFAULT_NEGLECT_FACTOR);
   const [neglectCap, setNeglectCap] = useState<number>(DEFAULT_NEGLECT_CAP);
@@ -746,6 +748,7 @@ export default function QuestHomePage() {
         if (typeof s.streakFactor === "number") setStreakFactor(s.streakFactor);
         if (typeof s.streakCap === "number") setStreakCap(s.streakCap);
         if (typeof s.damageFactor === "number") setDamageFactor(s.damageFactor);
+        if (s.coinDamage) setCoinDamage(s.coinDamage);
         if (s.healthDamage) setHealthDamage(s.healthDamage);
         if (typeof s.neglectFactor === "number") setNeglectFactor(s.neglectFactor);
         if (typeof s.neglectCap === "number") setNeglectCap(s.neglectCap);
@@ -2305,14 +2308,8 @@ export default function QuestHomePage() {
   async function tapHabit(id: string, direction: "positive" | "negative") {
     const h = habits.find((x) => x.id === id);
     if (h) {
-      // A manual override replaces the difficulty-derived reward on the positive tap only; the
-      // negative tap's coin damage stays difficulty-driven (mirrors lib/habitFunctions tapHabit).
-      const mag =
-        direction === "positive" && h.manual_reward_override != null
-          ? Math.max(0, h.manual_reward_override)
-          : computedReward(h.difficulty, "habit");
       if (direction === "positive" && h.allow_positive) {
-        setBalance((b) => b + mag);
+        setBalance((b) => b + habitRewardCoins(h, factors));
         // Bump the visual-only streak. Within today: each positive tap increments. Stale (any
         // other date) → restart at 1. The count resets on the next day because visualHabitStreak
         // only honors entries dated to today; the stored row gets overwritten on the next tap.
@@ -2330,7 +2327,7 @@ export default function QuestHomePage() {
           return next;
         });
       } else if (direction === "negative" && h.allow_negative) {
-        setBalance((b) => b - mag);
+        setBalance((b) => b - habitDamageCoins(h, coinDamage));
       }
     }
     const res = await fetch(`/modules/quest/api/habits/${id}/tap`, {
@@ -3209,19 +3206,14 @@ export default function QuestHomePage() {
                       {streak}
                     </span>
                   )}
-                  {/* REWARD CHIP — coins a positive tap pays, same element as the task row's reward.
-                      Mirrors lib/habitFunctions tapHabit: the manual override, else the raw
-                      per-difficulty factor (no formula/streak — habits have neither). */}
+                  {/* REWARD CHIP — coins a positive tap pays, same element as the task row's reward */}
                   <span
                     data-habit-reward
                     className="text-xs tabular-nums flex items-center gap-1 shrink-0 text-yellow-500"
                     title={`Reward · ${DIFF_LABELS[h.difficulty]}${h.manual_reward_override != null ? " (custom)" : ""}`}
                   >
                     <Coins className="w-3 h-3" />
-                    {(h.manual_reward_override != null
-                      ? Math.max(0, h.manual_reward_override)
-                      : Math.max(0, factors[h.difficulty] ?? 0)
-                    ).toFixed(2)}
+                    {habitRewardCoins(h, factors).toFixed(2)}
                   </span>
                   {/* REWARD TAP — trailing (right) side */}
                   <button

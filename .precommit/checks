@@ -28,3 +28,5 @@ deploy/regress-deploy-secrets.sh
 cd nextjs && node scripts/regress-quest-freeze-period.mjs
 # CI runs pre-commit checks regression
 cd nextjs && node scripts/regress-ci-runs-precommit-checks.mjs
+# Quest habit tap coins regression
+cd nextjs && node scripts/regress-quest-habit-tap-coins.mjs
