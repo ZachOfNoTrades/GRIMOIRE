@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Regression check: a habit tap moves the balance on the Quest home page by the same coins the server saves and the reward chip shows
+// Regression check: a habit tap moves the balance on the Quest home page by the same coins the server saves, the reward chip shows and the habit modal offers
 // Usage: node scripts/regress-quest-habit-tap-coins.mjs
 // NOTE: Needs no database or running server; it loads lib/habitFunctions.ts with stand-in settings and a stand-in connection pool
 import { readFileSync } from 'node:fs';
@@ -70,7 +70,7 @@ function LoadQuestModule(relative_path) {
   return module.exports;
 }
 
-const { habitRewardCoins, habitDamageCoins } = LoadQuestModule('types/habit');
+const { difficultyRewardCoins, habitRewardCoins, habitDamageCoins } = LoadQuestModule('types/habit');
 const { tapHabit } = LoadQuestModule('lib/habitFunctions');
 
 // Check the server saves what the helpers give, for a habit with and without a manual reward override
@@ -87,6 +87,7 @@ for (const manual_reward_override of [null, 5]) {
 }
 Check('Reward tap with no override pays the reward factor', habitRewardCoins({ ...BASE_HABIT, manual_reward_override: null }, FACTORS), 1.2);
 Check('Reward tap with an override pays the override', habitRewardCoins({ ...BASE_HABIT, manual_reward_override: 5 }, FACTORS), 5);
+Check('Reward tap with no override pays what the difficulty offers', habitRewardCoins({ ...BASE_HABIT, manual_reward_override: null }, FACTORS), difficultyRewardCoins('hard', FACTORS));
 Check('Damage tap takes the coin damage', habitDamageCoins({ ...BASE_HABIT, manual_reward_override: 5 }, COIN_DAMAGE), 0.4);
 
 // Check the home page's instant balance update and reward chip use the same helpers, not the daily reward formula
@@ -97,5 +98,11 @@ Check('page Damage tap takes habitDamageCoins', tap_handler.includes('setBalance
 Check('page tap does not use computedReward', tap_handler.includes('computedReward'), false);
 const reward_chip = page_source.slice(page_source.indexOf('data-habit-reward'), page_source.indexOf('REWARD TAP'));
 Check('reward chip shows habitRewardCoins', reward_chip.includes('habitRewardCoins(h, factors)'), true);
+
+// Check the habit modal's difficulty picker and override starting value offer what a Reward tap pays, not the daily reward formula
+const habit_modal = page_source.slice(page_source.indexOf('{/* DIFFICULTY */}', page_source.indexOf('habitTitle')), page_source.indexOf('{/* OVERRIDE INPUT'));
+Check('habit modal picker shows difficultyRewardCoins', habit_modal.includes('{difficultyRewardCoins(d, factors).toFixed(2)}'), true);
+Check('habit modal override starts at difficultyRewardCoins', habit_modal.includes('difficultyRewardCoins(habitDifficulty, factors).toFixed(2)'), true);
+Check('habit modal does not use computedReward', habit_modal.includes('computedReward'), false);
 
 process.exit(failures ? 1 : 0);

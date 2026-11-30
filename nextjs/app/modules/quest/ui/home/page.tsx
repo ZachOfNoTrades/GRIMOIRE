@@ -58,7 +58,7 @@ import {
   QuestFactors,
   DifficultyMap,
 } from "../../types/settings";
-import { Habit, habitDamageCoins, habitRewardCoins } from "../../types/habit";
+import { difficultyRewardCoins, Habit, habitDamageCoins, habitRewardCoins } from "../../types/habit";
 import { selectOnFocus, focusOnEnter, submitOnEnter } from "@/lib/inputBehavior";
 import QuestCalendarWidget from "../../components/QuestCalendarWidget";
 import QuestTaskModal from "../../components/QuestTaskModal";
@@ -669,10 +669,8 @@ export default function QuestHomePage() {
     }, 180);
   }
 
-  // kind === 'habit' picks the daily formula at streak=0 (habits have no streak / age concept,
-  // and the server reward for habits is the raw base — this just keeps the picker preview honest
-  // about the "base" portion of a task with the same difficulty).
-  function computedReward(d: Difficulty, kind: "daily" | "todo" | "habit" = "daily", age: number = 0): number {
+  // Find the coins a Daily or Todo of a difficulty offers before any streak
+  function computedReward(d: Difficulty, kind: "daily" | "todo" = "daily", age: number = 0): number {
     const baseStatic = Math.max(0, factors[d] ?? 0);
     if (!advancedMode) return baseStatic;
     if (kind === "todo") {
@@ -680,8 +678,7 @@ export default function QuestHomePage() {
       const v = evaluateFormula(todoRewardFormula, { base: baseStatic, streak: 0, neglect: 0, age, coins: balance });
       return v ?? baseStatic;
     }
-    // daily + habit: total at streak=0 is just `base` for the canonical default; we still evaluate
-    // so a user formula that uses `coins` etc. picks up the right baseline.
+    // Evaluate the daily reward formula at streak 0 for a Daily
     if (!dailyRewardFormula) return baseStatic;
     const v = evaluateFormula(dailyRewardFormula, { base: baseStatic, streak: 0, neglect: 0, age: 0, coins: balance });
     return v ?? baseStatic;
@@ -3616,7 +3613,7 @@ export default function QuestHomePage() {
                         <span className="text-xs font-semibold">{DIFF_LABELS[d]}</span>
                         <span className="text-xs text-yellow-500 flex items-center gap-0.5 tabular-nums">
                           <Coins className="w-3 h-3" />
-                          {computedReward(d, "habit").toFixed(2)}
+                          {difficultyRewardCoins(d, factors).toFixed(2)}
                         </span>
                       </button>
                     );
@@ -3634,7 +3631,7 @@ export default function QuestHomePage() {
                     onChange={(e) => {
                       setHabitRewardOverrideEnabled(e.target.checked);
                       setHabitRewardOverride(
-                        e.target.checked ? computedReward(habitDifficulty, "habit").toFixed(2) : ""
+                        e.target.checked ? difficultyRewardCoins(habitDifficulty, factors).toFixed(2) : ""
                       );
                     }}
                     className="w-4 h-4 accent-blue-500 cursor-pointer"

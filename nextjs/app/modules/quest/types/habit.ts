@@ -15,9 +15,16 @@ export interface Habit {
   ts_created: Date;
 }
 
+// Find the coins a Reward tap pays on a Habit of a difficulty with no override
+export function difficultyRewardCoins(difficulty: Difficulty, factors: QuestFactors): number {
+  return Math.max(0, factors[difficulty] ?? 0);
+}
+
 // Find the coins a Reward tap on a Habit adds
 export function habitRewardCoins(habit: Habit, factors: QuestFactors): number {
-  return Math.max(0, habit.manual_reward_override ?? factors[habit.difficulty] ?? 0);
+  return habit.manual_reward_override != null
+    ? Math.max(0, habit.manual_reward_override)
+    : difficultyRewardCoins(habit.difficulty, factors);
 }
 
 // Find the coins a Damage tap on a Habit takes
