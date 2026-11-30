@@ -3209,20 +3209,21 @@ export default function QuestHomePage() {
                       {streak}
                     </span>
                   )}
-                  {/* REWARD CHIP — coins a positive tap pays, same element as the task row's reward.
-                      Mirrors lib/habitFunctions tapHabit: the manual override, else the raw
-                      per-difficulty factor (no formula/streak — habits have neither). */}
-                  <span
-                    data-habit-reward
-                    className="text-xs tabular-nums flex items-center gap-1 shrink-0 text-yellow-500"
-                    title={`Reward · ${DIFF_LABELS[h.difficulty]}${h.manual_reward_override != null ? " (custom)" : ""}`}
-                  >
-                    <Coins className="w-3 h-3" />
-                    {(h.manual_reward_override != null
-                      ? Math.max(0, h.manual_reward_override)
-                      : Math.max(0, factors[h.difficulty] ?? 0)
-                    ).toFixed(2)}
-                  </span>
+                  {/* REWARD CHIP — coins a positive tap pays, shown only on habits that allow one
+                      NOTE: The value mirrors tapHabit in the module's lib/habitFunctions: the manual override, else the raw per-difficulty factor, as habits have no formula or streak */}
+                  {h.allow_positive && (
+                    <span
+                      data-habit-reward
+                      className="text-xs tabular-nums flex items-center gap-1 shrink-0 text-yellow-500"
+                      title={`Reward · ${DIFF_LABELS[h.difficulty]}${h.manual_reward_override != null ? " (custom)" : ""}`}
+                    >
+                      <Coins className="w-3 h-3" />
+                      {(h.manual_reward_override != null
+                        ? Math.max(0, h.manual_reward_override)
+                        : Math.max(0, factors[h.difficulty] ?? 0)
+                      ).toFixed(2)}
+                    </span>
+                  )}
                   {/* REWARD TAP — trailing (right) side */}
                   <button
                     onClick={() => tapHabit(h.id, "positive")}
