@@ -4,8 +4,10 @@
 // NOTE: Runs only as the test account agent-test@grimoire.local, and deletes only the deck it creates
 // NOTE: Uses Chromium's fake microphone, and answers speech-to-text, text-to-speech and evaluation requests itself
 import { chromium } from 'playwright';
+import { HoldFor, Until, UntilInPage } from './wait-for.mjs';
 
 const BASE = process.env.GRIMOIRE_BASE || 'http://localhost:3000';
+const ANSWER_MS = 1500; // Length of a recorded answer, past the shortest one the app transcribes
 const KEY = process.env.GRIMOIRE_API_KEY;
 if (!KEY) {
   console.error('Missing GRIMOIRE_API_KEY env var.');
@@ -23,6 +25,7 @@ const api = async (method, path, body) => {
     method,
     headers: { "X-API-Key": KEY, "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(30000), // Fail a request the server never answers
   });
   if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}`);
   const text = await response.text();
@@ -77,7 +80,9 @@ try {
     await route.fulfill({ json: { transcript: "Spoken answer" } }).catch(() => { /* request was aborted */ });
   });
   const abortedStt = [];
+  const finishedStt = [];
   page.on("requestfailed", (request) => { if (request.url().endsWith("/modules/rune/api/stt")) abortedStt.push(request); });
+  page.on("requestfinished", (request) => { if (request.url().endsWith("/modules/rune/api/stt")) finishedStt.push(request); });
 
   // Answer question audio with a short silence, and record graded answers and sent ratings
   const question = silentWavDataUrl(0.3);
@@ -95,17 +100,26 @@ try {
   const recordButton = () => page.locator(".rune-study-answer button").first();
   const prevButton = () => page.locator("button:has-text('PREV')");
   const nextButton = () => page.locator("button:has-text('NEXT'), button:has-text('FINISH')").first();
-  const waitForRecordLabel = (label) => page.waitForFunction(
+  const waitForRecordLabel = (label) => UntilInPage(
+    page,
     (text) => document.querySelector(".rune-study-answer button")?.textContent?.includes(text),
     label,
-    { timeout: 15000 },
+    `the record button to read '${label}'`,
   );
 
+  // Wait for the URL to name another card, or the given one, with the mic stopped, leaving a miss to the checks after it
+  const waitForCard = (card, isMovingAway, what) => UntilInPage(page, ([wanted, isAway]) => {
+    const shown = new URL(location.href).searchParams.get("card");
+    const isStopped = !document.querySelector(".rune-study-answer button")?.textContent?.includes("Stop");
+    return (isAway ? shown !== wanted : shown === wanted) && isStopped;
+  }, [card, isMovingAway], what).catch(() => { /* the checks below report it */ });
+
   // Start a session without hands-free
-  await page.goto(`${BASE}/modules/rune/ui/decks/${deck.id}`, { waitUntil: "networkidle" });
-  await page.click("text=Start Study Session");
+  await page.goto(`${BASE}/modules/rune/ui/decks/${deck.id}`, { waitUntil: "domcontentloaded" });
+  await page.click("text=Start Study Session", { timeout: 30000 });
   await page.waitForSelector(".flashcard-container");
-  await page.waitForTimeout(800);
+  await waitForRecordLabel("Record");
+  await UntilInPage(page, () => new URL(location.href).searchParams.has("card"), null, "the URL to name the first card");
 
   // Record, then press NEXT while the mic is open
   const firstCard = cardId();
@@ -113,7 +127,7 @@ try {
   await waitForRecordLabel("Stop");
   check("NEXT is enabled while recording", await nextButton().isEnabled());
   await nextButton().click({ timeout: 3000 }).catch(() => {});
-  await page.waitForTimeout(1000);
+  await waitForCard(firstCard, true, "NEXT to move past the first card");
   check("NEXT moves to another card while recording", cardId() !== firstCard, `${firstCard} -> ${cardId()}`);
   check("recording stops when the card changes", (await recordButton().textContent()).includes("Record"));
 
@@ -123,7 +137,7 @@ try {
   await waitForRecordLabel("Stop");
   check("PREV is enabled while recording", await prevButton().isEnabled());
   await prevButton().click({ timeout: 3000 }).catch(() => {});
-  await page.waitForTimeout(1000);
+  await waitForCard(firstCard, false, "PREV to move back to the first card");
   check("PREV moves back while recording", cardId() !== secondCard && cardId() === firstCard, `${secondCard} -> ${cardId()}`);
   check("recording stops on PREV", (await recordButton().textContent()).includes("Record"));
   check("discarded recordings are never transcribed", sttRequests.length === 0, `${sttRequests.length} requests`);
@@ -133,14 +147,15 @@ try {
   const thirdCard = cardId();
   await recordButton().click();
   await waitForRecordLabel("Stop");
-  await page.waitForTimeout(1500);
+  await HoldFor(ANSWER_MS);
   await recordButton().click(); // Stop, which starts the transcription
-  await page.waitForFunction(() => document.querySelector(".rune-study-answer button")?.textContent?.includes("Transcribing"), null, { timeout: 15000 });
+  await waitForRecordLabel("Transcribing");
   check("NEXT is enabled while transcribing", await nextButton().isEnabled());
   await nextButton().click({ timeout: 3000 }).catch(() => {});
-  await page.waitForTimeout(500);
+  await waitForCard(thirdCard, true, "NEXT to move past the card being transcribed");
   releaseStt();
-  await page.waitForTimeout(1500);
+  await Until(() => sttRequests.every((r) => abortedStt.includes(r) || finishedStt.includes(r)), "each held transcription to be canceled or answered");
+  if (finishedStt.length > 0) await UntilInPage(page, () => document.querySelector(".rune-study-answer-field")?.value !== "", null, "an answered transcription to land", 3000).catch(() => {}); // Wait for an answered transcription to fill the answer, to avoid checking before a late transcript lands
   check("NEXT moves to another card while transcribing", cardId() !== thirdCard);
   check("transcription request is canceled", sttRequests.length > 0 && abortedStt.length === sttRequests.length, `${abortedStt.length} of ${sttRequests.length} canceled`);
   check("late transcript does not land on the new card", (await page.inputValue(".rune-study-answer-field")) === "");
@@ -150,24 +165,27 @@ try {
   // Record and stop on one card, and check its transcript still fills the answer
   await recordButton().click();
   await waitForRecordLabel("Stop");
-  await page.waitForTimeout(1500);
+  await HoldFor(ANSWER_MS);
   await recordButton().click();
-  await page.waitForFunction(() => document.querySelector(".rune-study-answer-field")?.value === "Spoken answer", null, { timeout: 15000 }).catch(() => {});
+  await UntilInPage(page, () => document.querySelector(".rune-study-answer-field")?.value === "Spoken answer", null, "the transcript to fill the answer").catch(() => {});
   check("recording stopped on its card fills the answer", (await page.inputValue(".rune-study-answer-field")) === "Spoken answer");
   graded.length = 0; // Keep only hands-free grading for the check below
 
-  // Start a hands-free session, then press NEXT once it is listening
-  await page.goto(`${BASE}/modules/rune/ui/decks/${deck.id}`, { waitUntil: "networkidle" });
+  // Leave the study page, then clear its saved session, to avoid the study page saving it again
+  await page.goto(`${BASE}/api/users/me`, { waitUntil: "domcontentloaded" });
   await page.evaluate(() => Object.keys(sessionStorage).forEach((k) => k.startsWith("rune-study-session:") && sessionStorage.removeItem(k)));
-  await page.reload({ waitUntil: "networkidle" });
-  await page.locator("label:has-text('Hands-free mode') input").check();
+
+  // Start a hands-free session, then press NEXT once it is listening
+  await page.goto(`${BASE}/modules/rune/ui/decks/${deck.id}`, { waitUntil: "domcontentloaded" });
+  await page.locator("label:has-text('Hands-free mode') input").check({ timeout: 30000 });
   await page.click("text=Start Study Session");
   await page.waitForSelector(".flashcard-container");
   await waitForRecordLabel("Stop");
+  await UntilInPage(page, () => new URL(location.href).searchParams.has("card"), null, "the URL to name the hands-free card");
   const handsFreeCard = cardId();
   await nextButton().click({ timeout: 3000 }).catch(() => {});
+  await waitForCard(handsFreeCard, true, "hands-free NEXT to move past the card");
   let isListeningAgain = true;
-  await page.waitForTimeout(500);
   await waitForRecordLabel("Stop").catch(() => { isListeningAgain = false; });
   check("hands-free NEXT moves to another card while listening", cardId() !== handsFreeCard);
   check("hands-free listens again on the new card", isListeningAgain);

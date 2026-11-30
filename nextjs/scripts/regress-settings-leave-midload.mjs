@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { Until } from './wait-for.mjs';
 
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
@@ -59,7 +60,8 @@ if (typeof startPageLoad === 'function') {
   const unmount_target = new EventTarget();
   const unmount_load = startPageLoad(unmount_target);
   const unmount_request = fetch(url, { signal: unmount_load.signal }).then(() => null, (error) => error);
-  setTimeout(() => unmount_load.stop(), 100);
+  await Until(() => held_responses.length === 1, 'the unmount request to reach the local server');
+  unmount_load.stop();
   const unmount_error = await unmount_request;
   Check('stopping a load rejects its open request', unmount_error instanceof Error, unmount_error?.name);
   Check('a load stopped on unmount counts as stopped', unmount_load.isStopped() === true);
@@ -76,7 +78,7 @@ if (typeof startPageLoad === 'function') {
   // Check a dropped connection on a page that is not leaving does not count as stopped
   const failure_load = startPageLoad(new EventTarget());
   const failure_request = fetch(url, { signal: failure_load.signal }).then(() => null, (error) => error);
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await Until(() => held_responses.length === 2, 'the failure request to reach the local server');
   for (const response of held_responses) response.socket?.destroy();
   const failure_error = await failure_request;
   Check('a dropped connection still rejects', failure_error instanceof Error);

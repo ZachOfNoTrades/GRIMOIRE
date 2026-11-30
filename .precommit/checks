@@ -14,6 +14,8 @@ cd nextjs && node scripts/regress-usage-local-cost.mjs
 cd nextjs && node scripts/regress-generation-limit.mjs
 # Golem session confirms regression
 cd nextjs && node scripts/regress-golem-session-confirms.mjs
+# Check scripts wait on conditions, not network idle or a fixed time
+nextjs/scripts/check-waits.sh
 # Settings leave mid-load regression
 cd nextjs && node scripts/regress-settings-leave-midload.mjs
 # LLM settings header wrap regression
