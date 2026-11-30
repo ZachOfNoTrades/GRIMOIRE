@@ -1,6 +1,6 @@
 import sql from 'mssql';
 import { getQuestConnection } from './db';
-import { Habit } from '../types/habit';
+import { Habit, habitDamageCoins, habitRewardCoins } from '../types/habit';
 import { Difficulty } from '../types/task';
 import { getFactors, getCoinDamage, getHealthDamage } from './settingsFunctions';
 import { applyDamage, DamageOutcome } from './userStateFunctions';
@@ -144,19 +144,9 @@ export async function tapHabit(userId: string, habitId: string, direction: 'posi
   if (direction === 'positive' && !habit.allow_positive) return null;
   if (direction === 'negative' && !habit.allow_negative) return null;
 
-  let delta = 0;
-  if (direction === 'positive') {
-    // A manual override replaces the difficulty-derived reward for this habit only.
-    if (habit.manual_reward_override != null) {
-      delta = Math.max(0, habit.manual_reward_override);
-    } else {
-      const factors = await getFactors(userId);
-      delta = Math.max(0, factors[habit.difficulty] ?? 0);
-    }
-  } else {
-    const coinDamage = await getCoinDamage(userId);
-    delta = -Math.max(0, coinDamage[habit.difficulty]);
-  }
+  const delta = direction === 'positive'
+    ? habitRewardCoins(habit, await getFactors(userId))
+    : -habitDamageCoins(habit, await getCoinDamage(userId));
 
   if (delta !== 0) {
     await pool.request()

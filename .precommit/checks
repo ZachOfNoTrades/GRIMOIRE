@@ -14,6 +14,8 @@ cd nextjs && node scripts/regress-usage-local-cost.mjs
 cd nextjs && node scripts/regress-generation-limit.mjs
 # Golem session confirms regression
 cd nextjs && node scripts/regress-golem-session-confirms.mjs
+# Check scripts wait on conditions, not network idle or a fixed time
+nextjs/scripts/check-waits.sh
 # Settings leave mid-load regression
 cd nextjs && node scripts/regress-settings-leave-midload.mjs
 # LLM settings header wrap regression
@@ -26,3 +28,9 @@ shellcheck -S warning deploy/*.sh
 deploy/regress-deploy-secrets.sh
 # Quest freeze period regression
 cd nextjs && node scripts/regress-quest-freeze-period.mjs
+# CI runs pre-commit checks regression
+cd nextjs && node scripts/regress-ci-runs-precommit-checks.mjs
+# Quest habit tap coins regression
+cd nextjs && node scripts/regress-quest-habit-tap-coins.mjs
+# Quest habit coin chip regression
+cd nextjs && node scripts/regress-quest-habit-coin-chip.mjs

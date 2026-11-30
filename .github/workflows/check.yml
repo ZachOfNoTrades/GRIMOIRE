@@ -28,6 +28,7 @@ jobs:
           cache-dependency-path: nextjs/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npx tsc --noEmit
+      - run: scripts/check-waits.sh
       - run: node scripts/regress-forage-serving-rows.mjs
       - run: node scripts/regress-forage-percent-dv.mjs
       - run: node scripts/regress-number-field-backout.mjs
@@ -37,6 +38,10 @@ jobs:
       - run: node scripts/regress-golem-session-confirms.mjs
       - run: node scripts/regress-settings-leave-midload.mjs
       - run: node scripts/regress-llm-settings-header-wrap.mjs
+      - run: node scripts/regress-quest-freeze-period.mjs
+      - run: node scripts/regress-ci-runs-precommit-checks.mjs
+      - run: node scripts/regress-quest-habit-tap-coins.mjs
+      - run: node scripts/regress-quest-habit-coin-chip.mjs
       - run: npm run build
       - run: shellcheck -S warning ../deploy/*.sh
       - run: ../deploy/regress-deploy-secrets.sh

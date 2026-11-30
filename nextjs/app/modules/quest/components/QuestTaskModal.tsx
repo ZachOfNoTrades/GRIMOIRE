@@ -103,7 +103,7 @@ export default function QuestTaskModal({
   onDelete: (id: string) => void;
   // Base coin reward for a difficulty — the page supplies it because it depends on the user's
   // settings (difficulty factors, advanced-mode formulas, balance).
-  computedReward: (d: Difficulty, kind?: "daily" | "todo" | "habit", age?: number) => number;
+  computedReward: (d: Difficulty, kind?: "daily" | "todo", age?: number) => number;
 }) {
   function toggleDayOfWeek(key: string) {
     if (!form) return;

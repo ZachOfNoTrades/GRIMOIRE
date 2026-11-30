@@ -24,6 +24,7 @@ const api = async (method, path, body) => {
     method,
     headers: { "X-API-Key": KEY, "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(30000), // Fail a request the server never answers
   });
   if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}`);
   const text = await response.text();
@@ -47,8 +48,8 @@ try {
   for (const [name, viewport] of [["desktop", { width: 1388, height: 698 }], ["phone", { width: 360, height: 740 }]]) {
     const context = await browser.newContext({ extraHTTPHeaders: { "X-API-Key": KEY }, viewport });
     const page = await context.newPage();
-    await page.goto(`${BASE}/modules/rune/ui/decks/${deck.id}`, { waitUntil: "networkidle" });
-    await page.click(`text=${FRONT}`);
+    await page.goto(`${BASE}/modules/rune/ui/decks/${deck.id}`, { waitUntil: "domcontentloaded" });
+    await page.click(`text=${FRONT}`, { timeout: 30000 }); // Wait for the card's row, which the page draws once its cards load
     const title = page.locator(".rune-card-detail-title");
     await title.waitFor();
     const titleBox = await title.boundingBox();
