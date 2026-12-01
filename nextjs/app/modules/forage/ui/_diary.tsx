@@ -2618,6 +2618,26 @@ function FoodDetailsSheet({
 
 type PlateEntry = { food: Food; servingId: string | null; quantity: string };
 
+// Build the plate entry a food is staged with
+// NOTE: `seed` is the serving + amount last logged for the food, and its serving id always names a real
+// serving row, never the implicit canonical "serving"
+function plateEntryFor(rawFood: Food, seed?: { servingId: string | null; quantity: number | null }): PlateEntry {
+  const food = withVirtualUnits(rawFood); // Add the food's virtual same-family units for the unit picker
+  // Seed from the last-logged serving when given (and still valid), else fall
+  // back to a real non-gram base unit.
+  const seedServing =
+    seed?.servingId != null ? food.servings.find((s) => s.id === seed.servingId) ?? null : null;
+  const preferred =
+    seedServing ?? rawFood.servings.find((s) => s.unit !== "g") ?? rawFood.servings[0] ?? null;
+  // Take the last-logged amount when seeded, else the serving's reference amount (units_per_serving), matching
+  // the picker label. For example, "100 ml" for water and "1 serving" for a serving-basis food.
+  const quantity =
+    seedServing && seed?.quantity != null && Number.isFinite(seed.quantity) && seed.quantity > 0
+      ? fmtAmount(seed.quantity)
+      : fmtAmount(Number(preferred?.units_per_serving) || 1);
+  return { food, servingId: preferred?.id ?? null, quantity };
+}
+
 function PlateOverlay({
   collection,
   nutritionMode,
@@ -2946,6 +2966,7 @@ export function AddEntryModal({
   defaultTime,
   initialPicker,
   initialFood,
+  initialIsPlateExpanded,
   editingEntry,
   replaceEntry,
   resumeCreateDraft = false,
@@ -2959,10 +2980,10 @@ export function AddEntryModal({
   mode: "create" | "edit";
   defaultTime: string;
   initialPicker?: "scan" | "search" | "recipes" | "quick" | "add";
-  // Pre-stage this food onto the plate when the modal opens (its own last-logged
-  // serving/amount seeds the row), so a tapped pairing suggestion only needs an
-  // amount confirmation before logging.
+  // Stage this food on the plate when the modal opens, at its last-logged serving + amount when it has one
   initialFood?: Food;
+  // Open on the expanded plate rather than the picker, when an initialFood is staged
+  initialIsPlateExpanded?: boolean;
   editingEntry: FoodEntry | null;
   // REPLACE MODE — when set, the logger swaps the backing food of THIS existing
   // entry instead of logging new ones: the plate is held to a single item and
@@ -3041,8 +3062,13 @@ export function AddEntryModal({
       ? saved
       : "last_used";
   });
-  // Staged items to log together. Each entry has its own unit + amount.
-  const [collection, setCollection] = useState<{ food: Food; servingId: string | null; quantity: string }[]>([]);
+  // Staged items to log together. Each entry has its own unit + amount. An initialFood starts on the plate,
+  // seeded from its own last-logged serving + amount.
+  const [collection, setCollection] = useState<PlateEntry[]>(() =>
+    initialFood
+      ? [plateEntryFor(initialFood, { servingId: initialFood.last_serving_id ?? null, quantity: initialFood.last_quantity ?? null })]
+      : []
+  );
   const [quantity, setQuantity] = useState<string>(String(editingEntry?.quantity ?? "1"));
   const [entryTime, setEntryTime] = useState<string>(editingEntry?.entry_time?.slice(0, 5) || defaultTime);
   // Clock hour the entry is being logged AT — what the "Frequent" suggestions key off.
@@ -3097,7 +3123,7 @@ export function AddEntryModal({
   // Expanded "Your Plate" overlay (MF-style). When true, the modal body is
   // replaced by the plate list + Nutrition section; otherwise the picker
   // content (search/scan/recipes/quick) renders.
-  const [isPlateExpanded, setIsPlateExpanded] = useState(false);
+  const [isPlateExpanded, setIsPlateExpanded] = useState(!!initialFood && !!initialIsPlateExpanded);
   // The food whose details sheet is open (row-body tap in search OR a plate row in
   // the expanded overlay). The sheet drafts amount/unit locally and only commits to
   // the plate on Add/Update — so browsing details never silently stages. Tapping a
@@ -3120,10 +3146,7 @@ export function AddEntryModal({
   // as a fallback for desktops without cameras or browsers that block getUserMedia.
   const [isLiveScannerOpen, setIsLiveScannerOpen] = useState(false);
 
-  // `seed` carries the last-logged serving + amount for "Latest" rows so a re-add
-  // reuses what the user actually ate. serving_id there references a real serving
-  // row (never the implicit canonical "serving"), so per-100ml foods like water
-  // stay on their base unit.
+  // Stage a food on the plate once, or hand it to the recipe editor in ingredient mode
   function addToCollection(
     rawFood: Food,
     seed?: { servingId: string | null; quantity: number | null }
@@ -3134,45 +3157,8 @@ export function AddEntryModal({
       onPickFood(rawFood, seed);
       return;
     }
-    // Augment with virtual same-family units so the picker offers them; default
-    // to a real (non-virtual) base unit, not a synthesized one.
-    const food = withVirtualUnits(rawFood);
-    setCollection((prev) => {
-      if (prev.find((c) => c.food.id === food.id)) return prev;
-      // Seed from the last-logged serving when given (and still valid), else fall
-      // back to a real non-gram base unit.
-      const seedServing =
-        seed?.servingId != null ? food.servings.find((s) => s.id === seed.servingId) ?? null : null;
-      const preferred =
-        seedServing ?? rawFood.servings.find((s) => s.unit !== "g") ?? rawFood.servings[0] ?? null;
-      // Default amount = the last-logged quantity when seeded, otherwise the
-      // serving's reference amount (units_per_serving) so the staged value matches
-      // the picker label — "100 ml" for water, "1 serving" for a serving-basis food
-      // — instead of a unit-agnostic "1".
-      const quantity =
-        seedServing && seed?.quantity != null && Number.isFinite(seed.quantity) && seed.quantity > 0
-          ? fmtAmount(seed.quantity)
-          : fmtAmount(Number(preferred?.units_per_serving) || 1);
-      return [
-        ...prev,
-        { food, servingId: preferred?.id ?? null, quantity },
-      ];
-    });
+    setCollection((prev) => (prev.find((c) => c.food.id === rawFood.id) ? prev : [...prev, plateEntryFor(rawFood, seed)]));
   }
-
-  // PRE-STAGE — when the modal is opened with an initialFood, drop it onto the
-  // plate once on mount, seeded from its own last-logged serving + amount so the
-  // user just confirms the size and logs.
-  const stagedInitialRef = useRef(false);
-  useEffect(() => {
-    if (!initialFood || stagedInitialRef.current) return;
-    stagedInitialRef.current = true;
-    addToCollection(initialFood, {
-      servingId: initialFood.last_serving_id ?? null,
-      quantity: initialFood.last_quantity ?? null,
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // Anchors already asked about, and every food id currently shown AS a suggestion.
   // Refs rather than state so the fetch effect below can read them without listing
