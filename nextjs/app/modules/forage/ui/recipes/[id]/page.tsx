@@ -22,7 +22,7 @@ import { fmtServingAmount, parseAmount } from "../../../lib/format";
 import { AmountField } from "../../../components/AmountField";
 import { expandVirtualServings, resolveServingForSave } from "../../../lib/virtualUnits";
 import { ServingUnitOptions } from "../../../components/ServingUnitOptions";
-import { AddEntryModal, FoodNutrientBreakdown, RecipeUsageList, useNutrients, prefetchNutrientTargets } from "../../_diary";
+import { AddEntryModal, FoodNutrientBreakdown, RecipeUsageList, useNutrients, prefetchNutrientTargets, todayIso, nowHHMM } from "../../_diary";
 import SegmentedToggle from "@/components/ui/SegmentedToggle";
 
 // Nutrition of ONE canonical serving of an ingredient's food. Every row's
@@ -151,6 +151,7 @@ export default function ForageRecipeDetailPage() {
   const [nutritionScope, setNutritionScope] = useState<"serving" | "recipe">("serving");
   const [isScanning, setIsScanning] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [isAddRecipeToPlateModalOpen, setIsAddRecipeToPlateModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
   // Disposal bookkeeping — a freshly-created blank recipe that's left empty is
@@ -163,19 +164,21 @@ export default function ForageRecipeDetailPage() {
   // draft value only — never saved on arrival — and counts as "still blank" below,
   // so backing straight out of a seeded recipe still auto-disposes the row.
   const seededNameRef = useRef<string>("");
+  const isLoggedRef = useRef(false); // Set once the recipe is logged here, to avoid an entry pointing at a recipe disposed on exit
 
   // A recipe is disposable only if BOTH the saved row and the current draft are
   // still the untouched blank default — no ingredients, no icon, default/blank
   // name. Gating on the saved row too means an existing recipe whose fields a
   // user merely cleared (without saving) is never auto-deleted, and imported
-  // recipes (real name + ingredients) are always kept.
+  // recipes (real name + ingredients) are always kept. A recipe logged from this
+  // page is kept too, as its entry points at it.
   function isBlank(name: string, ingredientCount: number, icon: string | null): boolean {
     const n = name.trim().toLowerCase();
     const seeded = seededNameRef.current.trim().toLowerCase();
     return ingredientCount === 0 && !icon && (n === "" || n === "new recipe" || (!!seeded && n === seeded));
   }
   function recipeIsDisposable(): boolean {
-    if (!recipe) return false;
+    if (!recipe || isLoggedRef.current) return false;
     return (
       isBlank(recipe.name, recipe.ingredients.length, recipe.icon) &&
       isBlank(name, ingredients.length, icon)
@@ -897,8 +900,19 @@ export default function ForageRecipeDetailPage() {
       {/* SAVE BAR — while editing, with Save disabled until the draft differs from the saved recipe */}
       {isEditing && <SaveBar onSave={handleSave} onCancel={handleCancel} isSaveDisabled={isLoading || !isDirty} isSaving={isSaving} />}
 
-      {/* TOAST */}
-      <Toaster position="bottom-center" containerStyle={isEditing ? { bottom: "5rem" } : undefined} />
+      {/* ADD TO PLATE BAR — in view mode, in the slot the save bar takes while editing */}
+      {!isEditing && (
+        <div className="bottom-action-bar">
+          <div className="bottom-action-row">
+            <Button className="btn-green" onClick={() => setIsAddRecipeToPlateModalOpen(true)} disabled={isLoading || !recipe}>
+              <Plus className="w-4 h-4" aria-hidden /> Add to plate
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* TOAST — above the bottom bar */}
+      <Toaster position="bottom-center" containerStyle={{ bottom: "5rem" }} />
 
       {/* FOOD PICKER MODAL */}
       {picker && (
@@ -913,6 +927,23 @@ export default function ForageRecipeDetailPage() {
           hideTabs={["recipes"]}
           ingredientMode
           onPickFood={handlePickFood}
+        />
+      )}
+
+      {/* FOOD LOGGER MODAL — today's log, with the recipe staged on the plate */}
+      {isAddRecipeToPlateModalOpen && recipe && (
+        <AddEntryModal
+          date={todayIso()}
+          mode="create"
+          defaultTime={nowHHMM()}
+          initialFood={recipe}
+          editingEntry={null}
+          onClose={() => setIsAddRecipeToPlateModalOpen(false)}
+          onSaved={() => {
+            isLoggedRef.current = true;
+            setIsAddRecipeToPlateModalOpen(false);
+            router.push(`/modules/forage/ui/diary?date=${todayIso()}`);
+          }}
         />
       )}
 
