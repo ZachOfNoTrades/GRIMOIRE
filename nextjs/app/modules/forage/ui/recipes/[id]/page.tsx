@@ -930,13 +930,14 @@ export default function ForageRecipeDetailPage() {
         />
       )}
 
-      {/* FOOD LOGGER MODAL — today's log, with the recipe staged on the plate */}
+      {/* FOOD LOGGER MODAL — today's log, opened on the plate with the recipe staged */}
       {isAddRecipeToPlateModalOpen && recipe && (
         <AddEntryModal
           date={todayIso()}
           mode="create"
           defaultTime={nowHHMM()}
           initialFood={recipe}
+          initialIsPlateExpanded
           editingEntry={null}
           onClose={() => setIsAddRecipeToPlateModalOpen(false)}
           onSaved={() => {
