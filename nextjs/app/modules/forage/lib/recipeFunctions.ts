@@ -355,6 +355,15 @@ export async function getRecipe(userId: string, recipeFoodId: string): Promise<R
       throw new Error(`No recipe found for id: '${recipeFoodId}'`);
     }
     const ingredients = await hydrateIngredients(pool, recipeFoodId);
+    // Read the recipe's serving rows, to avoid the food logger staging the recipe with no unit
+    const servingsResult = await pool
+      .request()
+      .input('id', sql.UniqueIdentifier, recipeFoodId)
+      .query<{ id: string; food_id: string; unit: string; units_per_serving: number }>(
+        `SELECT id, food_id, unit, units_per_serving FROM food_servings
+         WHERE food_id = @id
+         ORDER BY CASE WHEN unit='serving' THEN 0 ELSE 1 END, unit ASC`
+      );
     const r = result.recordset[0];
     return {
       ...r,
@@ -365,7 +374,7 @@ export async function getRecipe(userId: string, recipeFoodId: string): Promise<R
       is_archived: !!r.is_archived,
       is_favorite: !!r.is_favorite,
       serving_count: Number(r.serving_count),
-      servings: [], // recipe always has canonical 'serving' row but pickers don't need it here
+      servings: servingsResult.recordset.map((s) => ({ ...s, units_per_serving: Number(s.units_per_serving) })),
       ingredients,
     };
   } finally {
