@@ -121,11 +121,28 @@ function formatMinutesSeconds(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-// Work out the e1RM, best volume and best weight of weighted sets with reps, charting the e1RM
+// Work out the stats of a rep exercise
 function getRepStats(sets: LoggedSet[], range: HistoryRange): ExerciseStats | null {
-  const weightedRepSets = sets.filter((set) => set.weight > 0 && set.reps != null && set.reps > 0);
-  if (weightedRepSets.length === 0) return null;
+  const repSets = sets.filter((set) => set.reps != null && set.reps > 0);
+  if (repSets.length === 0) return null;
 
+  const weightedRepSets = repSets.filter((set) => set.weight > 0);
+  const bodyweightRepSets = repSets.filter((set) => set.weight === 0);
+  const reps = (set: LoggedSet) => set.reps!;
+
+  // Chart the most reps of an exercise done only at bodyweight, with its best session's total reps
+  if (weightedRepSets.length === 0) {
+    const repChartPoints = buildChartPoints(bodyweightRepSets, reps, range);
+    const mostRepsSet = pickBest(bodyweightRepSets, reps);
+    const bestSession = pickBestSession(bodyweightRepSets, reps);
+    const bodyweightCards: StatCardData[] = [
+      { stat: ExerciseStat.MostReps, value: `BW x ${mostRepsSet.reps}`, sessionId: mostRepsSet.session_id, trendPercent: getTrendPercent(repChartPoints) },
+      { stat: ExerciseStat.BestSessionReps, value: `${bestSession.total} reps`, sessionId: bestSession.sessionId, trendPercent: null },
+    ];
+    return { cards: bodyweightCards, chart: { stat: ExerciseStat.MostReps, unit: "reps", formatValue: String, points: repChartPoints } };
+  }
+
+  // Chart the e1RM of the weighted sets, adding the most reps of any bodyweight sets
   const oneRepMax = (set: LoggedSet) => calculateEstimatedOneRepMax(set.weight, set.reps!);
   const chartPoints = buildChartPoints(weightedRepSets, oneRepMax, range);
 
@@ -138,6 +155,10 @@ function getRepStats(sets: LoggedSet[], range: HistoryRange): ExerciseStats | nu
     { stat: ExerciseStat.BestVolume, value: `${bestVolumeSet.weight} x ${bestVolumeSet.reps}`, sessionId: bestVolumeSet.session_id, trendPercent: null },
     { stat: ExerciseStat.BestWeight, value: `${bestWeightSet.weight} x ${bestWeightSet.reps}`, sessionId: bestWeightSet.session_id, trendPercent: null },
   ];
+  if (bodyweightRepSets.length > 0) {
+    const mostRepsSet = pickBest(bodyweightRepSets, reps);
+    cards.push({ stat: ExerciseStat.MostReps, value: `BW x ${mostRepsSet.reps}`, sessionId: mostRepsSet.session_id, trendPercent: null });
+  }
 
   return { cards, chart: { stat: ExerciseStat.EstimatedOneRepMax, unit: "lbs", formatValue: String, points: chartPoints } };
 }
