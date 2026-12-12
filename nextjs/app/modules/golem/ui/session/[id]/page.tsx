@@ -2179,6 +2179,7 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
         onExerciseCreated={(exercise) => setExercises((prev) => [...prev, exercise].sort((a, b) => a.name.localeCompare(b.name)))}
         onExerciseUpdated={(exercise) => setExercises((prev) => prev.map((e) => e.id === exercise.id ? exercise : e).sort((a, b) => a.name.localeCompare(b.name)))}
         startOnBrowse
+        distanceUnits={distanceUnits}
       />
 
       {/* COMPLETE-SESSION CONFIRM MODAL */}

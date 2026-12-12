@@ -1,4 +1,5 @@
 import { ChartDataPoint } from "../components/ProgressionChart";
+import { DistanceUnit } from "../utils/units";
 
 // An ExerciseStat is one best result drawn from an exercise's logged sets, shown as a stat card
 export enum ExerciseStat {
@@ -9,6 +10,7 @@ export enum ExerciseStat {
   BestSessionTime = 5,
   MostReps = 6,
   BestSessionReps = 7,
+  LongestDistance = 8,
 }
 
 export const EXERCISE_STAT_LABELS: Record<ExerciseStat, string> = {
@@ -19,12 +21,14 @@ export const EXERCISE_STAT_LABELS: Record<ExerciseStat, string> = {
   [ExerciseStat.BestSessionTime]: "Best Session",
   [ExerciseStat.MostReps]: "Most Reps",
   [ExerciseStat.BestSessionReps]: "Best Session",
+  [ExerciseStat.LongestDistance]: "Longest Distance",
 };
 
 // An ExerciseKind is what an exercise logs, which decides the stats it shows
 export interface ExerciseKind {
   isTimed: boolean;
   isCardio: boolean;
+  distanceUnit: DistanceUnit | null; // Unit its distance shows in; null when it does not track distance
 }
 
 // A StatCardData is one stat card's text and the session its best set came from

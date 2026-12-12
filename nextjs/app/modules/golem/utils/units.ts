@@ -43,6 +43,15 @@ export function resolveDistanceUnit(
   return SHORT_DISTANCE_UNITS.includes(shortPref as DistanceUnit) ? (shortPref as DistanceUnit) : DEFAULT_SHORT_UNIT;
 }
 
+// Resolve the display unit of an exercise's distance, or undefined when the exercise does not track distance
+export function resolveExerciseDistanceUnit(
+  distanceType: string | null | undefined,
+  units: { short: string | null; long: string | null } | undefined,
+): DistanceUnit | undefined {
+  if (distanceType !== "short" && distanceType !== "long") return undefined;
+  return resolveDistanceUnit(distanceType, units?.short, units?.long);
+}
+
 // Meters -> display unit, rounded to 3 decimals to avoid float noise in inputs (round values stay exact).
 export function metersToUnit(meters: number | null | undefined, unit: DistanceUnit): number | null {
   if (meters == null) return null;

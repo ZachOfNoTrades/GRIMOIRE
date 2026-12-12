@@ -12,6 +12,7 @@ import { Location, Equipment } from "../../../types/location";
 import ExerciseEquipmentPicker from "../ExerciseEquipmentPicker";
 import { formatDateLong } from "../../../utils/format";
 import { getExerciseKind, getExerciseStats } from "../../../utils/exerciseStats";
+import { resolveExerciseDistanceUnit } from "../../../utils/units";
 import StatCards from "../../../components/StatCards";
 import HistoryTab from "../../session/[id]/HistoryTab";
 import DisableExerciseModal from "./DisableExerciseModal";
@@ -26,6 +27,7 @@ export default function ExerciseDetailPage({ params }: { params: Promise<{ id: s
   const [allMuscleGroups, setAllMuscleGroups] = useState<MuscleGroup[]>([]);
   const [allEquipment, setAllEquipment] = useState<Equipment[]>([]);
   const [history, setHistory] = useState<ExerciseHistoryEntry[]>([]);
+  const [distanceUnits, setDistanceUnits] = useState<{ short: string | null; long: string | null }>({ short: null, long: null });
 
   // STATE — enabled state is per-location; resolve which location this page edits.
   const [locationId, setLocationId] = useState("");
@@ -138,15 +140,25 @@ export default function ExerciseDetailPage({ params }: { params: Promise<{ id: s
     }
   };
 
+  // Load the exercise's history with the user's distance units, which its stats show distances in
   const fetchHistory = async () => {
     setIsHistoryLoading(true);
     try {
-      const response = await fetch(`/modules/golem/api/exercises/${id}/history`);
+      const [response, profileResponse] = await Promise.all([
+        fetch(`/modules/golem/api/exercises/${id}/history`),
+        fetch("/modules/golem/api/user-profile").catch(() => null),
+      ]);
       if (!response.ok) {
         throw new Error("Failed to fetch exercise history");
       }
       const data = await response.json();
       setHistory(data.history);
+
+      // Show distances in the profile's units, keeping meters and kilometers when it cannot be read
+      if (profileResponse?.ok) {
+        const profile = await profileResponse.json();
+        setDistanceUnits({ short: profile.distance_unit_short ?? null, long: profile.distance_unit_long ?? null });
+      }
     } catch (error) {
       console.error("Error fetching exercise history:", error);
     } finally {
@@ -688,7 +700,7 @@ export default function ExerciseDetailPage({ params }: { params: Promise<{ id: s
                   }
 
                   // Show the stat cards over the whole history, or a note when it has none
-                  const stats = getExerciseStats(history, "all", getExerciseKind(exercise.is_timed, exercise.category)); // TODO: Replace the text HistoryRange with an enum
+                  const stats = getExerciseStats(history, "all", getExerciseKind(exercise.is_timed, exercise.category, resolveExerciseDistanceUnit(exercise.distance_type, distanceUnits))); // TODO: Replace the text HistoryRange with an enum
                   if (!stats) {
                     return <p className="text-page-subtitle text-center py-4">No stats available</p>;
                   }

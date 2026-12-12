@@ -3,6 +3,7 @@ import { ExerciseKind, ExerciseStat, ExerciseStats, StatCardData } from "../type
 import { ChartDataPoint } from "../components/ProgressionChart";
 import { calculateEstimatedOneRepMax } from "./calc";
 import { formatDuration, HistoryRange } from "./format";
+import { DISTANCE_UNIT_ABBREV, DistanceUnit, metersToUnit } from "./units";
 
 // A LoggedSet is one working set with the session it was logged in
 type LoggedSet = ExerciseHistorySet & { session_id: string; started_at: Date | null };
@@ -121,16 +122,31 @@ function formatMinutesSeconds(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+// Format a distance in meters in a display unit, to two decimals
+function formatDistance(meters: number, distanceUnit: DistanceUnit): string {
+  return `${Math.round(metersToUnit(meters, distanceUnit)! * 100) / 100} ${DISTANCE_UNIT_ABBREV[distanceUnit]}`;
+}
+
+// Work out the longest distance of the sets as a card, or null when the exercise does not track distance or no set has one
+function getLongestDistanceCard(sets: LoggedSet[], distanceUnit: DistanceUnit | null): StatCardData | null {
+  if (!distanceUnit) return null;
+  const distanceSets = sets.filter((set) => set.distance != null && set.distance > 0);
+  if (distanceSets.length === 0) return null;
+  const longestSet = pickBest(distanceSets, (set) => set.distance!);
+  return { stat: ExerciseStat.LongestDistance, value: formatDistance(longestSet.distance!, distanceUnit), sessionId: longestSet.session_id, trendPercent: null };
+}
+
 // Work out the stats of a rep exercise
-function getRepStats(sets: LoggedSet[], range: HistoryRange): ExerciseStats | null {
+function getRepStats(sets: LoggedSet[], range: HistoryRange, distanceUnit: DistanceUnit | null): ExerciseStats | null {
   const repSets = sets.filter((set) => set.reps != null && set.reps > 0);
   if (repSets.length === 0) return null;
 
   const weightedRepSets = repSets.filter((set) => set.weight > 0);
   const bodyweightRepSets = repSets.filter((set) => set.weight === 0);
   const reps = (set: LoggedSet) => set.reps!;
+  const longestDistanceCard = getLongestDistanceCard(sets, distanceUnit);
 
-  // Chart the most reps of an exercise done only at bodyweight, with its best session's total reps
+  // Chart the most reps of an exercise done only at bodyweight, with its best session's total reps and the longest distance
   if (weightedRepSets.length === 0) {
     const repChartPoints = buildChartPoints(bodyweightRepSets, reps, range);
     const mostRepsSet = pickBest(bodyweightRepSets, reps);
@@ -139,10 +155,11 @@ function getRepStats(sets: LoggedSet[], range: HistoryRange): ExerciseStats | nu
       { stat: ExerciseStat.MostReps, value: `BW x ${mostRepsSet.reps}`, sessionId: mostRepsSet.session_id, trendPercent: getTrendPercent(repChartPoints) },
       { stat: ExerciseStat.BestSessionReps, value: `${bestSession.total} reps`, sessionId: bestSession.sessionId, trendPercent: null },
     ];
+    if (longestDistanceCard) bodyweightCards.push(longestDistanceCard);
     return { cards: bodyweightCards, chart: { stat: ExerciseStat.MostReps, unit: "reps", formatValue: String, points: repChartPoints } };
   }
 
-  // Chart the e1RM of the weighted sets, adding the most reps of any bodyweight sets
+  // Chart the e1RM of the weighted sets, adding the most reps of any bodyweight sets and the longest distance
   const oneRepMax = (set: LoggedSet) => calculateEstimatedOneRepMax(set.weight, set.reps!);
   const chartPoints = buildChartPoints(weightedRepSets, oneRepMax, range);
 
@@ -159,12 +176,13 @@ function getRepStats(sets: LoggedSet[], range: HistoryRange): ExerciseStats | nu
     const mostRepsSet = pickBest(bodyweightRepSets, reps);
     cards.push({ stat: ExerciseStat.MostReps, value: `BW x ${mostRepsSet.reps}`, sessionId: mostRepsSet.session_id, trendPercent: null });
   }
+  if (longestDistanceCard) cards.push(longestDistanceCard);
 
   return { cards, chart: { stat: ExerciseStat.EstimatedOneRepMax, unit: "lbs", formatValue: String, points: chartPoints } };
 }
 
 // Work out the stats of a timed exercise, charting its longest duration
-function getTimedStats(sets: LoggedSet[], range: HistoryRange, isCardio: boolean): ExerciseStats | null {
+function getTimedStats(sets: LoggedSet[], range: HistoryRange, kind: ExerciseKind): ExerciseStats | null {
   const timedSets = sets.filter((set) => set.time_seconds != null && set.time_seconds > 0);
   if (timedSets.length === 0) return null;
 
@@ -176,7 +194,7 @@ function getTimedStats(sets: LoggedSet[], range: HistoryRange, isCardio: boolean
   ];
 
   // Add the best session's total time and, when any set carries weight, the heaviest set, for an exercise that is not cardio
-  if (!isCardio) {
+  if (!kind.isCardio) {
     const bestSession = pickBestSession(timedSets, duration);
     cards.push({ stat: ExerciseStat.BestSessionTime, value: formatDuration(bestSession.total), sessionId: bestSession.sessionId, trendPercent: null });
 
@@ -186,6 +204,9 @@ function getTimedStats(sets: LoggedSet[], range: HistoryRange, isCardio: boolean
       cards.push({ stat: ExerciseStat.BestWeight, value: `${heaviestSet.weight} x ${formatDuration(heaviestSet.time_seconds!)}`, sessionId: heaviestSet.session_id, trendPercent: null });
     }
   }
+
+  const longestDistanceCard = getLongestDistanceCard(sets, kind.distanceUnit);
+  if (longestDistanceCard) cards.push(longestDistanceCard);
 
   return { cards, chart: { stat: ExerciseStat.LongestDuration, unit: "min", formatValue: formatMinutesSeconds, points: chartPoints } };
 }
@@ -197,10 +218,10 @@ export function getExerciseStats(history: ExerciseHistoryEntry[], range: History
       .filter((set) => !set.is_warmup)
       .map((set) => ({ ...set, session_id: entry.session_id, started_at: entry.started_at }))
   );
-  return kind.isTimed ? getTimedStats(workingSets, range, kind.isCardio) : getRepStats(workingSets, range);
+  return kind.isTimed ? getTimedStats(workingSets, range, kind) : getRepStats(workingSets, range, kind.distanceUnit);
 }
 
-// Read an exercise's kind from its timed flag and category
-export function getExerciseKind(isTimed: boolean, category: string | null): ExerciseKind {
-  return { isTimed, isCardio: isTimed && category === "Cardio" }; // TODO: Replace the text category with an enum
+// Read an exercise's kind from its timed flag, category, and distance unit
+export function getExerciseKind(isTimed: boolean, category: string | null, distanceUnit: DistanceUnit | undefined): ExerciseKind {
+  return { isTimed, isCardio: isTimed && category === "Cardio", distanceUnit: distanceUnit ?? null }; // TODO: Replace the text category with an enum
 }

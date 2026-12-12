@@ -7,14 +7,17 @@ import { HistoryRange } from "../../../utils/format";
 import HistoryTab from "./HistoryTab";
 import StatsTab from "./StatsTab";
 import { getExerciseKind } from "../../../utils/exerciseStats";
+import { resolveExerciseDistanceUnit } from "../../../utils/units";
 import InfoTab from "./InfoTab";
 
 interface ExerciseInfoViewProps {
   exercise: ExerciseSummary;
+  distanceUnits?: { short: string | null; long: string | null }; // The user's preferred distance units per band
 }
 
 export default function ExerciseInfoView({
   exercise,
+  distanceUnits,
 }: ExerciseInfoViewProps) {
 
   // DATA
@@ -98,7 +101,7 @@ export default function ExerciseInfoView({
         ) : (
           <StatsTab
             history={history}
-            kind={getExerciseKind(exercise.is_timed, exercise.category)}
+            kind={getExerciseKind(exercise.is_timed, exercise.category, resolveExerciseDistanceUnit(exercise.distance_type, distanceUnits))}
             loading={historyLoading}
             range={range}
             customStartDate={customStartDate}

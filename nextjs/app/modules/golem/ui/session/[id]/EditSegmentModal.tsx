@@ -13,7 +13,7 @@ import { ExerciseSummary, ExerciseHistoryEntry } from "../../../types/exercise";
 import { ExerciseWithMuscleGroups } from "../../../types/muscleGroup";
 import { generateUUID } from "../../../utils/id";
 import { HistoryRange, getDateRangeParams } from "../../../utils/format";
-import { resolveDistanceUnit, DistanceType } from "../../../utils/units";
+import { resolveExerciseDistanceUnit } from "../../../utils/units";
 import SetTab from "./SetTab";
 import HistoryTab from "./HistoryTab";
 import StatsTab from "./StatsTab";
@@ -442,12 +442,7 @@ export default function EditSegmentModal({
   };
 
   // Resolve the display unit for this exercise's distance band from the user's preferences.
-  const distanceType = (editedSegment.exercise_distance_type === "short" || editedSegment.exercise_distance_type === "long")
-    ? (editedSegment.exercise_distance_type as DistanceType)
-    : null;
-  const resolvedDistanceUnit = distanceType
-    ? resolveDistanceUnit(distanceType, distanceUnits?.short, distanceUnits?.long)
-    : undefined;
+  const resolvedDistanceUnit = resolveExerciseDistanceUnit(editedSegment.exercise_distance_type, distanceUnits);
 
   // Render the active tab content
   const renderActiveTab = () => {
@@ -486,7 +481,7 @@ export default function EditSegmentModal({
         return (
           <StatsTab
             history={exerciseHistory}
-            kind={getExerciseKind(editedSegment.exercise_is_timed, editedSegment.exercise_category)}
+            kind={getExerciseKind(editedSegment.exercise_is_timed, editedSegment.exercise_category, resolvedDistanceUnit)}
             loading={historyLoading}
             range={historyRange}
             customStartDate={historyStartDate}
@@ -673,6 +668,7 @@ export default function EditSegmentModal({
         currentExerciseId={editedSegment.exercise_id}
         targetExerciseId={editedSegment.target?.exercise_id}
         editMode={isExercisePickerEditMode}
+        distanceUnits={distanceUnits}
       />
 
       {/* DISABLE/ENABLE EXERCISE MODAL */}

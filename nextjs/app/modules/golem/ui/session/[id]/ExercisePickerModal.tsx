@@ -29,6 +29,7 @@ interface ExercisePickerModalProps {
   targetExerciseId?: string;
   editMode?: boolean;
   startOnBrowse?: boolean;
+  distanceUnits?: { short: string | null; long: string | null }; // The user's preferred distance units per band
 }
 
 export default function ExercisePickerModal({
@@ -42,6 +43,7 @@ export default function ExercisePickerModal({
   targetExerciseId,
   editMode,
   startOnBrowse,
+  distanceUnits,
 }: ExercisePickerModalProps) {
 
   // STATE
@@ -282,6 +284,7 @@ export default function ExercisePickerModal({
         {currentView.type === "info" && (
           <ExerciseInfoView
             exercise={currentView.exercise}
+            distanceUnits={distanceUnits}
           />
         )}
         {currentView.type === "form" && (
