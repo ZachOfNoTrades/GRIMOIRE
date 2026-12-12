@@ -1,9 +1,9 @@
 import { ExerciseHistoryEntry, ExerciseHistorySet } from "../types/exercise";
-import { ExerciseKind, ExerciseStat, ExerciseStats, StatCardData } from "../types/exerciseStat";
+import { ExerciseKind, ExerciseStat, ExerciseStats, StatCardData, StatChart } from "../types/exerciseStat";
 import { ChartDataPoint } from "../components/ProgressionChart";
 import { calculateEstimatedOneRepMax } from "./calc";
 import { formatDuration, HistoryRange } from "./format";
-import { DISTANCE_UNIT_ABBREV, DistanceUnit, metersToUnit } from "./units";
+import { DISTANCE_UNIT_ABBREV, DistanceUnit, LONG_DISTANCE_UNITS, metersToUnit } from "./units";
 
 // A LoggedSet is one working set with the session it was logged in
 type LoggedSet = ExerciseHistorySet & { session_id: string; started_at: Date | null };
@@ -53,7 +53,7 @@ function getBucketLabel(date: Date, strategy: GroupingStrategy): string {
 }
 
 // Group per-session points into buckets, keeping the best value of each
-function groupDataPoints(dataPoints: ChartDataPoint[], strategy: GroupingStrategy): ChartDataPoint[] {
+function groupDataPoints(dataPoints: ChartDataPoint[], strategy: GroupingStrategy, isLowerBetter: boolean): ChartDataPoint[] {
   const buckets = new Map<string, ChartDataPoint[]>();
   for (const point of dataPoints) {
     const key = getBucketKey(point.date, strategy);
@@ -66,7 +66,7 @@ function groupDataPoints(dataPoints: ChartDataPoint[], strategy: GroupingStrateg
       return {
         date: bucketDate,
         dateLabel: getBucketLabel(bucketDate, strategy),
-        value: Math.max(...points.map((point) => point.value)),
+        value: (isLowerBetter ? Math.min : Math.max)(...points.map((point) => point.value)),
       };
     })
     .sort((a, b) => a.date.getTime() - b.date.getTime());
@@ -74,9 +74,9 @@ function groupDataPoints(dataPoints: ChartDataPoint[], strategy: GroupingStrateg
 
 // ─── Set Selection ──────────────────────────────────────────
 
-// Pick the set with the highest score, keeping the first in history order on a tie
-function pickBest(sets: LoggedSet[], score: (set: LoggedSet) => number): LoggedSet {
-  return sets.reduce((best, set) => (score(set) > score(best) ? set : best));
+// Pick the set with the best score, keeping the first in history order on a tie
+function pickBest(sets: LoggedSet[], score: (set: LoggedSet) => number, isLowerBetter = false): LoggedSet {
+  return sets.reduce((best, set) => (isLowerBetter ? score(set) < score(best) : score(set) > score(best)) ? set : best);
 }
 
 // Pick the session with the highest total of an amount across its sets, keeping the first in history order on a tie
@@ -89,13 +89,13 @@ function pickBestSession(sets: LoggedSet[], amount: (set: LoggedSet) => number):
 }
 
 // Chart the best score of each session in date order, then group it by the range's period
-function buildChartPoints(sets: LoggedSet[], score: (set: LoggedSet) => number, range: HistoryRange): ChartDataPoint[] {
+function buildChartPoints(sets: LoggedSet[], score: (set: LoggedSet) => number, range: HistoryRange, isLowerBetter = false): ChartDataPoint[] {
   const bestBySession = new Map<string, { date: Date; value: number }>();
   for (const set of sets) {
     if (!set.started_at) continue;
     const value = score(set);
     const current = bestBySession.get(set.session_id);
-    if (!current || value > current.value) bestBySession.set(set.session_id, { date: new Date(set.started_at), value });
+    if (!current || (isLowerBetter ? value < current.value : value > current.value)) bestBySession.set(set.session_id, { date: new Date(set.started_at), value });
   }
   const sessionPoints: ChartDataPoint[] = Array.from(bestBySession.values())
     .map(({ date, value }) => ({
@@ -104,7 +104,7 @@ function buildChartPoints(sets: LoggedSet[], score: (set: LoggedSet) => number, 
       value,
     }))
     .sort((a, b) => a.date.getTime() - b.date.getTime());
-  return groupDataPoints(sessionPoints, getGroupingStrategy(range, sessionPoints));
+  return groupDataPoints(sessionPoints, getGroupingStrategy(range, sessionPoints), isLowerBetter);
 }
 
 // Work out the percent change from the chart's first period to its last
@@ -117,9 +117,10 @@ function getTrendPercent(chartPoints: ChartDataPoint[]): number | null {
 
 // ─── Stats ──────────────────────────────────────────────────
 
-// Format a number of seconds as minutes and seconds for a chart
+// Format a number of seconds as minutes and seconds, rounded to the second
 function formatMinutesSeconds(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  const wholeSeconds = Math.round(seconds);
+  return `${Math.floor(wholeSeconds / 60)}:${String(wholeSeconds % 60).padStart(2, "0")}`;
 }
 
 // Format a distance in meters in a display unit, to two decimals
@@ -134,6 +135,22 @@ function getLongestDistanceCard(sets: LoggedSet[], distanceUnit: DistanceUnit | 
   if (distanceSets.length === 0) return null;
   const longestSet = pickBest(distanceSets, (set) => set.distance!);
   return { stat: ExerciseStat.LongestDistance, value: formatDistance(longestSet.distance!, distanceUnit), sessionId: longestSet.session_id, trendPercent: null };
+}
+
+// Work out the best pace of the sets as a card and chart, or null when the distance is neither in kilometers nor miles, or no set has both a time and a distance
+function getBestPace(sets: LoggedSet[], range: HistoryRange, distanceUnit: DistanceUnit | null): { card: StatCardData; chart: StatChart } | null {
+  if (!distanceUnit || !LONG_DISTANCE_UNITS.includes(distanceUnit)) return null;
+  const pacedSets = sets.filter((set) => set.time_seconds != null && set.time_seconds > 0 && (metersToUnit(set.distance, distanceUnit) ?? 0) > 0);
+  if (pacedSets.length === 0) return null;
+
+  const pace = (set: LoggedSet) => set.time_seconds! / metersToUnit(set.distance, distanceUnit)!; // Seconds per unit
+  const chartPoints = buildChartPoints(pacedSets, pace, range, true);
+  const bestSet = pickBest(pacedSets, pace, true);
+  const unitAbbreviation = DISTANCE_UNIT_ABBREV[distanceUnit];
+  return {
+    card: { stat: ExerciseStat.BestPace, value: `${formatMinutesSeconds(pace(bestSet))} /${unitAbbreviation}`, sessionId: bestSet.session_id, trendPercent: getTrendPercent(chartPoints) },
+    chart: { stat: ExerciseStat.BestPace, unit: `min/${unitAbbreviation}`, formatValue: formatMinutesSeconds, points: chartPoints },
+  };
 }
 
 // Work out the stats of a rep exercise
@@ -181,7 +198,7 @@ function getRepStats(sets: LoggedSet[], range: HistoryRange, distanceUnit: Dista
   return { cards, chart: { stat: ExerciseStat.EstimatedOneRepMax, unit: "lbs", formatValue: String, points: chartPoints } };
 }
 
-// Work out the stats of a timed exercise, charting its longest duration
+// Work out the stats of a timed exercise
 function getTimedStats(sets: LoggedSet[], range: HistoryRange, kind: ExerciseKind): ExerciseStats | null {
   const timedSets = sets.filter((set) => set.time_seconds != null && set.time_seconds > 0);
   if (timedSets.length === 0) return null;
@@ -189,9 +206,17 @@ function getTimedStats(sets: LoggedSet[], range: HistoryRange, kind: ExerciseKin
   const duration = (set: LoggedSet) => set.time_seconds!;
   const chartPoints = buildChartPoints(timedSets, duration, range);
   const longestSet = pickBest(timedSets, duration);
-  const cards: StatCardData[] = [
-    { stat: ExerciseStat.LongestDuration, value: formatDuration(longestSet.time_seconds!), sessionId: longestSet.session_id, trendPercent: getTrendPercent(chartPoints) },
-  ];
+  const longestDurationCard: StatCardData = { stat: ExerciseStat.LongestDuration, value: formatDuration(longestSet.time_seconds!), sessionId: longestSet.session_id, trendPercent: getTrendPercent(chartPoints) };
+  const longestDistanceCard = getLongestDistanceCard(sets, kind.distanceUnit);
+
+  // Lead a cardio exercise with its best pace when its sets have one, charting the pace; any other timed exercise falls through
+  const bestPace = kind.isCardio ? getBestPace(timedSets, range, kind.distanceUnit) : null;
+  if (bestPace) {
+    const paceCards = [bestPace.card, ...(longestDistanceCard ? [longestDistanceCard] : []), { ...longestDurationCard, trendPercent: null }];
+    return { cards: paceCards, chart: bestPace.chart };
+  }
+
+  const cards: StatCardData[] = [longestDurationCard];
 
   // Add the best session's total time and, when any set carries weight, the heaviest set, for an exercise that is not cardio
   if (!kind.isCardio) {
@@ -205,7 +230,6 @@ function getTimedStats(sets: LoggedSet[], range: HistoryRange, kind: ExerciseKin
     }
   }
 
-  const longestDistanceCard = getLongestDistanceCard(sets, kind.distanceUnit);
   if (longestDistanceCard) cards.push(longestDistanceCard);
 
   return { cards, chart: { stat: ExerciseStat.LongestDuration, unit: "min", formatValue: formatMinutesSeconds, points: chartPoints } };

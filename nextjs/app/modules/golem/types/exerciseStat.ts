@@ -11,6 +11,7 @@ export enum ExerciseStat {
   MostReps = 6,
   BestSessionReps = 7,
   LongestDistance = 8,
+  BestPace = 9,
 }
 
 export const EXERCISE_STAT_LABELS: Record<ExerciseStat, string> = {
@@ -22,7 +23,10 @@ export const EXERCISE_STAT_LABELS: Record<ExerciseStat, string> = {
   [ExerciseStat.MostReps]: "Most Reps",
   [ExerciseStat.BestSessionReps]: "Best Session",
   [ExerciseStat.LongestDistance]: "Longest Distance",
+  [ExerciseStat.BestPace]: "Best Pace",
 };
+
+export const LOWER_IS_BETTER_STATS: ReadonlySet<ExerciseStat> = new Set([ExerciseStat.BestPace]);
 
 // An ExerciseKind is what an exercise logs, which decides the stats it shows
 export interface ExerciseKind {

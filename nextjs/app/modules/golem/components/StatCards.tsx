@@ -1,4 +1,4 @@
-import { EXERCISE_STAT_LABELS, StatCardData } from "../types/exerciseStat";
+import { EXERCISE_STAT_LABELS, LOWER_IS_BETTER_STATS, StatCardData } from "../types/exerciseStat";
 
 interface StatCardsProps {
   cards: StatCardData[];
@@ -32,7 +32,7 @@ export default function StatCards({ cards, onSelectSession }: StatCardsProps) {
               {card.trendPercent !== null && card.trendPercent !== 0 && (
                 <span
                   className="text-xs font-medium"
-                  style={{ color: card.trendPercent > 0 ? "var(--alert-green-text)" : "var(--alert-red-text)" }}
+                  style={{ color: (LOWER_IS_BETTER_STATS.has(card.stat) ? card.trendPercent < 0 : card.trendPercent > 0) ? "var(--alert-green-text)" : "var(--alert-red-text)" }} // Green when the stat moved the better way
                 >
                   {card.trendPercent > 0 ? "+" : ""}{card.trendPercent}%
                 </span>
