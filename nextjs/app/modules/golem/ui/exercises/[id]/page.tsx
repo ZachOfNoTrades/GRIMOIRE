@@ -11,7 +11,8 @@ import { ExerciseHistoryEntry } from "../../../types/exercise";
 import { Location, Equipment } from "../../../types/location";
 import ExerciseEquipmentPicker from "../ExerciseEquipmentPicker";
 import { formatDateLong, formatDuration } from "../../../utils/format";
-import { calculateEstimatedOneRepMax } from "../../../utils/calc";
+import { getExerciseStats } from "../../../utils/exerciseStats";
+import StatCards from "../../../components/StatCards";
 import HistoryTab from "../../session/[id]/HistoryTab";
 import DisableExerciseModal from "./DisableExerciseModal";
 import EnableExerciseModal from "./EnableExerciseModal";
@@ -718,63 +719,17 @@ export default function ExerciseDetailPage({ params }: { params: Promise<{ id: s
                     );
                   }
 
-                  // Rep-based exercise stats (with session_id for navigation)
-                  const workingSets = history.flatMap((entry) =>
-                    entry.sets
-                      .filter((set) => !set.is_warmup && set.weight > 0 && set.reps != null && set.reps > 0)
-                      .map((set) => ({ ...set, session_id: entry.session_id }))
-                  );
-
-                  if (workingSets.length === 0) {
+                  // Show the stat cards over the whole history, or a note when it has none
+                  const stats = getExerciseStats(history, "all"); // TODO: Replace the text HistoryRange with an enum
+                  if (!stats) {
                     return <p className="text-page-subtitle text-center py-4">No stats available</p>;
                   }
 
-                  // Estimated 1RM from best working set by Epley
-                  const bestOneRepMaxSet = workingSets.reduce((best, set) =>
-                    calculateEstimatedOneRepMax(set.weight, set.reps!) > calculateEstimatedOneRepMax(best.weight, best.reps!) ? set : best
-                  );
-                  const bestOneRepMax = calculateEstimatedOneRepMax(bestOneRepMaxSet.weight, bestOneRepMaxSet.reps!);
-
-                  // Best volume set (highest weight × reps)
-                  const bestVolumeSet = workingSets.reduce((best, set) =>
-                    set.weight * (set.reps ?? 0) > best.weight * (best.reps ?? 0) ? set : best
-                  );
-
-                  // Best weight set (heaviest weight lifted)
-                  const bestWeightSet = workingSets.reduce((best, set) =>
-                    set.weight > best.weight ? set : best
-                  );
-
                   return (
-                    <div className="stat-section">
-
-                      {/* ESTIMATED 1RM */}
-                      <div
-                        className="stat-card cursor-pointer"
-                        onClick={() => { setScrollToSessionId(bestOneRepMaxSet.session_id); setSelectedTab("history"); }}
-                      >
-                        <p className="stat-label">e1RM</p>
-                        <p className="stat-value">{bestOneRepMax} lbs</p>
-                      </div>
-
-                      {/* BEST VOLUME SET */}
-                      <div
-                        className="stat-card cursor-pointer"
-                        onClick={() => { setScrollToSessionId(bestVolumeSet.session_id); setSelectedTab("history"); }}
-                      >
-                        <p className="stat-label">Best Volume Set</p>
-                        <p className="stat-value">{bestVolumeSet.weight} x {bestVolumeSet.reps}</p>
-                      </div>
-
-                      {/* BEST WEIGHT SET */}
-                      <div
-                        className="stat-card cursor-pointer"
-                        onClick={() => { setScrollToSessionId(bestWeightSet.session_id); setSelectedTab("history"); }}
-                      >
-                        <p className="stat-label">Best Weight Set</p>
-                        <p className="stat-value">{bestWeightSet.weight} x {bestWeightSet.reps}</p>
-                      </div>
-                    </div>
+                    <StatCards
+                      cards={stats.cards}
+                      onSelectSession={(sessionId) => { setScrollToSessionId(sessionId); setSelectedTab("history"); }}
+                    />
                   );
                 })()
               ) : (
