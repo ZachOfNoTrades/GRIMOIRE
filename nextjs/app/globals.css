@@ -2391,6 +2391,20 @@ input[type="search"]::-webkit-search-results-decoration {
   }
 }
 
+.stat-section-pairs {
+  container-type: inline-size;
+}
+
+@container (max-width: 40rem) {
+  .stat-section-pairs > .stat-section:has(> :nth-child(3)) {
+    flex-wrap: wrap;
+  }
+
+  .stat-section-pairs > .stat-section:has(> :nth-child(3)) > * {
+    flex: 1 1 calc(50% - 0.5rem);
+  }
+}
+
 @media (max-width: 640px) {
   .stat-section-stacked {
     flex-direction: column;
