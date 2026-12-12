@@ -1,8 +1,8 @@
 import { ExerciseHistoryEntry, ExerciseHistorySet } from "../types/exercise";
-import { ExerciseStat, ExerciseStats, StatCardData } from "../types/exerciseStat";
+import { ExerciseKind, ExerciseStat, ExerciseStats, StatCardData } from "../types/exerciseStat";
 import { ChartDataPoint } from "../components/ProgressionChart";
 import { calculateEstimatedOneRepMax } from "./calc";
-import { HistoryRange } from "./format";
+import { formatDuration, HistoryRange } from "./format";
 
 // A LoggedSet is one working set with the session it was logged in
 type LoggedSet = ExerciseHistorySet & { session_id: string; started_at: Date | null };
@@ -65,7 +65,7 @@ function groupDataPoints(dataPoints: ChartDataPoint[], strategy: GroupingStrateg
       return {
         date: bucketDate,
         dateLabel: getBucketLabel(bucketDate, strategy),
-        estimatedOneRepMax: Math.max(...points.map((point) => point.estimatedOneRepMax)),
+        value: Math.max(...points.map((point) => point.value)),
       };
     })
     .sort((a, b) => a.date.getTime() - b.date.getTime());
@@ -76,6 +76,15 @@ function groupDataPoints(dataPoints: ChartDataPoint[], strategy: GroupingStrateg
 // Pick the set with the highest score, keeping the first in history order on a tie
 function pickBest(sets: LoggedSet[], score: (set: LoggedSet) => number): LoggedSet {
   return sets.reduce((best, set) => (score(set) > score(best) ? set : best));
+}
+
+// Pick the session with the highest total of an amount across its sets, keeping the first in history order on a tie
+function pickBestSession(sets: LoggedSet[], amount: (set: LoggedSet) => number): { sessionId: string; total: number } {
+  const totals = new Map<string, number>();
+  for (const set of sets) totals.set(set.session_id, (totals.get(set.session_id) ?? 0) + amount(set));
+  let best = { sessionId: sets[0].session_id, total: -Infinity };
+  for (const [sessionId, total] of totals) if (total > best.total) best = { sessionId, total };
+  return best;
 }
 
 // Chart the best score of each session in date order, then group it by the range's period
@@ -91,7 +100,7 @@ function buildChartPoints(sets: LoggedSet[], score: (set: LoggedSet) => number, 
     .map(({ date, value }) => ({
       date,
       dateLabel: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-      estimatedOneRepMax: value,
+      value,
     }))
     .sort((a, b) => a.date.getTime() - b.date.getTime());
   return groupDataPoints(sessionPoints, getGroupingStrategy(range, sessionPoints));
@@ -100,22 +109,21 @@ function buildChartPoints(sets: LoggedSet[], score: (set: LoggedSet) => number, 
 // Work out the percent change from the chart's first period to its last
 function getTrendPercent(chartPoints: ChartDataPoint[]): number | null {
   if (chartPoints.length < 2) return null;
-  const firstValue = chartPoints[0].estimatedOneRepMax;
-  const lastValue = chartPoints[chartPoints.length - 1].estimatedOneRepMax;
+  const firstValue = chartPoints[0].value;
+  const lastValue = chartPoints[chartPoints.length - 1].value;
   return firstValue > 0 ? Math.round(((lastValue - firstValue) / firstValue) * 100) : null;
 }
 
 // ─── Stats ──────────────────────────────────────────────────
 
-// Work out the stat cards and progression chart for an exercise's logged history, or null when it has no weighted sets with reps
-export function getExerciseStats(history: ExerciseHistoryEntry[], range: HistoryRange): ExerciseStats | null { // TODO: Replace the text HistoryRange with an enum
-  const workingSets: LoggedSet[] = history.flatMap((entry) =>
-    entry.sets
-      .filter((set) => !set.is_warmup)
-      .map((set) => ({ ...set, session_id: entry.session_id, started_at: entry.started_at }))
-  );
+// Format a number of seconds as minutes and seconds for a chart
+function formatMinutesSeconds(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
 
-  const weightedRepSets = workingSets.filter((set) => set.weight > 0 && set.reps != null && set.reps > 0);
+// Work out the e1RM, best volume and best weight of weighted sets with reps, charting the e1RM
+function getRepStats(sets: LoggedSet[], range: HistoryRange): ExerciseStats | null {
+  const weightedRepSets = sets.filter((set) => set.weight > 0 && set.reps != null && set.reps > 0);
   if (weightedRepSets.length === 0) return null;
 
   const oneRepMax = (set: LoggedSet) => calculateEstimatedOneRepMax(set.weight, set.reps!);
@@ -131,5 +139,47 @@ export function getExerciseStats(history: ExerciseHistoryEntry[], range: History
     { stat: ExerciseStat.BestWeight, value: `${bestWeightSet.weight} x ${bestWeightSet.reps}`, sessionId: bestWeightSet.session_id, trendPercent: null },
   ];
 
-  return { cards, chartPoints };
+  return { cards, chart: { stat: ExerciseStat.EstimatedOneRepMax, unit: "lbs", formatValue: String, points: chartPoints } };
+}
+
+// Work out the stats of a timed exercise, charting its longest duration
+function getTimedStats(sets: LoggedSet[], range: HistoryRange, isCardio: boolean): ExerciseStats | null {
+  const timedSets = sets.filter((set) => set.time_seconds != null && set.time_seconds > 0);
+  if (timedSets.length === 0) return null;
+
+  const duration = (set: LoggedSet) => set.time_seconds!;
+  const chartPoints = buildChartPoints(timedSets, duration, range);
+  const longestSet = pickBest(timedSets, duration);
+  const cards: StatCardData[] = [
+    { stat: ExerciseStat.LongestDuration, value: formatDuration(longestSet.time_seconds!), sessionId: longestSet.session_id, trendPercent: getTrendPercent(chartPoints) },
+  ];
+
+  // Add the best session's total time and, when any set carries weight, the heaviest set, for an exercise that is not cardio
+  if (!isCardio) {
+    const bestSession = pickBestSession(timedSets, duration);
+    cards.push({ stat: ExerciseStat.BestSessionTime, value: formatDuration(bestSession.total), sessionId: bestSession.sessionId, trendPercent: null });
+
+    const weightedTimedSets = timedSets.filter((set) => set.weight > 0);
+    if (weightedTimedSets.length > 0) {
+      const heaviestSet = pickBest(weightedTimedSets, (set) => set.weight);
+      cards.push({ stat: ExerciseStat.BestWeight, value: `${heaviestSet.weight} x ${formatDuration(heaviestSet.time_seconds!)}`, sessionId: heaviestSet.session_id, trendPercent: null });
+    }
+  }
+
+  return { cards, chart: { stat: ExerciseStat.LongestDuration, unit: "min", formatValue: formatMinutesSeconds, points: chartPoints } };
+}
+
+// Work out the stat cards and progression chart for an exercise's logged history, or null when no set has what its kind's stats need
+export function getExerciseStats(history: ExerciseHistoryEntry[], range: HistoryRange, kind: ExerciseKind): ExerciseStats | null { // TODO: Replace the text HistoryRange with an enum
+  const workingSets: LoggedSet[] = history.flatMap((entry) =>
+    entry.sets
+      .filter((set) => !set.is_warmup)
+      .map((set) => ({ ...set, session_id: entry.session_id, started_at: entry.started_at }))
+  );
+  return kind.isTimed ? getTimedStats(workingSets, range, kind.isCardio) : getRepStats(workingSets, range);
+}
+
+// Read an exercise's kind from its timed flag and category
+export function getExerciseKind(isTimed: boolean, category: string | null): ExerciseKind {
+  return { isTimed, isCardio: isTimed && category === "Cardio" }; // TODO: Replace the text category with an enum
 }

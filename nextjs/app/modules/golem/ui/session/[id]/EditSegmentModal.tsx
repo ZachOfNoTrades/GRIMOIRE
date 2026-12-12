@@ -17,6 +17,7 @@ import { resolveDistanceUnit, DistanceType } from "../../../utils/units";
 import SetTab from "./SetTab";
 import HistoryTab from "./HistoryTab";
 import StatsTab from "./StatsTab";
+import { getExerciseKind } from "../../../utils/exerciseStats";
 import InfoTab from "./InfoTab";
 import { useWindowCache } from "@/lib/useWindowCache";
 
@@ -485,6 +486,7 @@ export default function EditSegmentModal({
         return (
           <StatsTab
             history={exerciseHistory}
+            kind={getExerciseKind(editedSegment.exercise_is_timed, editedSegment.exercise_category)}
             loading={historyLoading}
             range={historyRange}
             customStartDate={historyStartDate}

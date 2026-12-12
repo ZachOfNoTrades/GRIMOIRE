@@ -5,13 +5,23 @@ export enum ExerciseStat {
   EstimatedOneRepMax = 1,
   BestVolume = 2,
   BestWeight = 3,
+  LongestDuration = 4,
+  BestSessionTime = 5,
 }
 
 export const EXERCISE_STAT_LABELS: Record<ExerciseStat, string> = {
   [ExerciseStat.EstimatedOneRepMax]: "e1RM",
   [ExerciseStat.BestVolume]: "Best Volume",
   [ExerciseStat.BestWeight]: "Best Weight",
+  [ExerciseStat.LongestDuration]: "Longest Duration",
+  [ExerciseStat.BestSessionTime]: "Best Session",
 };
+
+// An ExerciseKind is what an exercise logs, which decides the stats it shows
+export interface ExerciseKind {
+  isTimed: boolean;
+  isCardio: boolean;
+}
 
 // A StatCardData is one stat card's text and the session its best set came from
 export interface StatCardData {
@@ -21,8 +31,16 @@ export interface StatCardData {
   trendPercent: number | null; // Percent change from the chart's first period to its last; null for no trend
 }
 
+// A StatChart is the progression chart of one stat, with the unit and format of its values
+export interface StatChart {
+  stat: ExerciseStat;
+  unit: string;
+  formatValue: (value: number) => string;
+  points: ChartDataPoint[];
+}
+
 // An ExerciseStats is the stat cards and progression chart for one exercise
 export interface ExerciseStats {
   cards: StatCardData[];
-  chartPoints: ChartDataPoint[];
+  chart: StatChart;
 }

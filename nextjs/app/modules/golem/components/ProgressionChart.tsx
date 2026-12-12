@@ -5,11 +5,14 @@ import { useState, useId } from "react";
 export interface ChartDataPoint {
   date: Date;
   dateLabel: string;
-  estimatedOneRepMax: number;
+  value: number;
 }
 
 interface ProgressionChartProps {
   dataPoints: ChartDataPoint[];
+  title: string;
+  unit: string;
+  formatValue: (value: number) => string;
 }
 
 // ─── Chart Layout Constants ─────────────────────────────────
@@ -193,14 +196,14 @@ function selectAxisLabels(dataPoints: ChartDataPoint[], chartPoints: ChartPoint[
 
 // ─── SVG Tooltip ────────────────────────────────────────────
 
-function ChartTooltip({ point, dataPoint, plotTop, plotLeft, plotRight }: {
+function ChartTooltip({ point, dataPoint, valueText, plotTop, plotLeft, plotRight }: {
   point: ChartPoint;
   dataPoint: ChartDataPoint;
+  valueText: string;
   plotTop: number;
   plotLeft: number;
   plotRight: number;
 }) {
-  const valueText = `${dataPoint.estimatedOneRepMax} lbs`;
   const dateText = dataPoint.dateLabel;
 
   const tooltipWidth = Math.max(valueText.length, dateText.length) * 6.5 + 16;
@@ -254,7 +257,7 @@ function ChartTooltip({ point, dataPoint, plotTop, plotLeft, plotRight }: {
 
 // ─── ProgressionChart Component ─────────────────────────────
 
-export default function ProgressionChart({ dataPoints }: ProgressionChartProps) {
+export default function ProgressionChart({ dataPoints, title, unit, formatValue }: ProgressionChartProps) {
 
   // STATE
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
@@ -263,12 +266,12 @@ export default function ProgressionChart({ dataPoints }: ProgressionChartProps) 
   if (dataPoints.length < 2) return null;
 
   // Y-axis bounds with padding
-  const values = dataPoints.map((point) => point.estimatedOneRepMax);
+  const values = dataPoints.map((point) => point.value);
   const minValue = Math.min(...values);
   const maxValue = Math.max(...values);
   const valueRange = maxValue - minValue || 1;
   const yAxisPadding = Math.max(valueRange * 0.15, 5);
-  const yMin = Math.floor(minValue - yAxisPadding);
+  const yMin = Math.max(0, Math.floor(minValue - yAxisPadding)); // Start the axis no lower than zero, as every charted stat is zero or more
   const yMax = Math.ceil(maxValue + yAxisPadding);
   const yRange = yMax - yMin;
 
@@ -288,7 +291,7 @@ export default function ProgressionChart({ dataPoints }: ProgressionChartProps) 
   // Map data to SVG coordinates
   const chartPoints: ChartPoint[] = dataPoints.map((point) => ({
     x: plotLeft + ((point.date.getTime() - timeStart) / timeRange) * plotWidth,
-    y: plotTop + ((yMax - point.estimatedOneRepMax) / yRange) * plotHeight,
+    y: plotTop + ((yMax - point.value) / yRange) * plotHeight,
   }));
 
   // Gap detection
@@ -302,7 +305,7 @@ export default function ProgressionChart({ dataPoints }: ProgressionChartProps) 
   const gridStepValue = yRange / gridLineCount;
   const gridLines = Array.from({ length: gridLineCount + 1 }, (_, index) => {
     const value = yMin + index * gridStepValue;
-    return { label: Math.round(value), y: plotTop + ((yMax - value) / yRange) * plotHeight };
+    return { label: formatValue(Math.round(value)), y: plotTop + ((yMax - value) / yRange) * plotHeight };
   });
 
   // Find nearest data point to cursor x-position
@@ -330,12 +333,12 @@ export default function ProgressionChart({ dataPoints }: ProgressionChartProps) 
       <div className="flex items-baseline justify-between mb-2">
 
         {/* CHART TITLE */}
-        <p className="stat-label">e1RM Progression</p>
+        <p className="stat-label">{title}</p>
 
         {/* HOVERED POINT DETAIL */}
         {hoveredPoint && (
           <p className="text-sm text-secondary">
-            {hoveredPoint.dateLabel} — <span className="font-semibold text-primary">{hoveredPoint.estimatedOneRepMax} lbs</span>
+            {hoveredPoint.dateLabel} — <span className="font-semibold text-primary">{formatValue(hoveredPoint.value)} {unit}</span>
           </p>
         )}
       </div>
@@ -366,7 +369,7 @@ export default function ProgressionChart({ dataPoints }: ProgressionChartProps) 
         ))}
 
         {/* Y-AXIS UNIT LABEL */}
-        <text x={plotLeft - 6} y={plotTop - 8} textAnchor="end" style={{ fill: "var(--color-gray)", fontSize: 8, fontStyle: "italic" }}>lbs</text>
+        <text x={plotLeft - 6} y={plotTop - 8} textAnchor="end" style={{ fill: "var(--color-gray)", fontSize: 8, fontStyle: "italic" }}>{unit}</text>
 
         {/* X-AXIS DATE LABELS */}
         {labelIndices.map((dataIndex) => (
@@ -461,6 +464,7 @@ export default function ProgressionChart({ dataPoints }: ProgressionChartProps) 
           <ChartTooltip
             point={chartPoints[hoveredIndex]}
             dataPoint={dataPoints[hoveredIndex]}
+            valueText={`${formatValue(dataPoints[hoveredIndex].value)} ${unit}`}
             plotTop={plotTop}
             plotLeft={plotLeft}
             plotRight={plotRight}

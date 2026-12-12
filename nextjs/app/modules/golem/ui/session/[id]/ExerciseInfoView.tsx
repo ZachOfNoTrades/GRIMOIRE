@@ -6,6 +6,7 @@ import { ExerciseWithMuscleGroups } from "../../../types/muscleGroup";
 import { HistoryRange } from "../../../utils/format";
 import HistoryTab from "./HistoryTab";
 import StatsTab from "./StatsTab";
+import { getExerciseKind } from "../../../utils/exerciseStats";
 import InfoTab from "./InfoTab";
 
 interface ExerciseInfoViewProps {
@@ -97,6 +98,7 @@ export default function ExerciseInfoView({
         ) : (
           <StatsTab
             history={history}
+            kind={getExerciseKind(exercise.is_timed, exercise.category)}
             loading={historyLoading}
             range={range}
             customStartDate={customStartDate}

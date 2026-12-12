@@ -10,8 +10,8 @@ import { ExerciseWithMuscleGroups, MuscleGroup } from "../../../types/muscleGrou
 import { ExerciseHistoryEntry } from "../../../types/exercise";
 import { Location, Equipment } from "../../../types/location";
 import ExerciseEquipmentPicker from "../ExerciseEquipmentPicker";
-import { formatDateLong, formatDuration } from "../../../utils/format";
-import { getExerciseStats } from "../../../utils/exerciseStats";
+import { formatDateLong } from "../../../utils/format";
+import { getExerciseKind, getExerciseStats } from "../../../utils/exerciseStats";
 import StatCards from "../../../components/StatCards";
 import HistoryTab from "../../session/[id]/HistoryTab";
 import DisableExerciseModal from "./DisableExerciseModal";
@@ -687,40 +687,8 @@ export default function ExerciseDetailPage({ params }: { params: Promise<{ id: s
                     return <div className="loading-container py-4"><div className="loading-spinner" /></div>;
                   }
 
-                  if (exercise.is_timed) {
-                    // Timed exercise stats (with session_id for navigation)
-                    const timedSets = history.flatMap((entry) =>
-                      entry.sets
-                        .filter((set) => !set.is_warmup && set.time_seconds != null && set.time_seconds > 0)
-                        .map((set) => ({ ...set, session_id: entry.session_id }))
-                    );
-
-                    if (timedSets.length === 0) {
-                      return <p className="text-page-subtitle text-center py-4">No stats available</p>;
-                    }
-
-                    // Longest Duration
-                    const longestDuration = timedSets.reduce((best, set) =>
-                      (set.time_seconds ?? 0) > (best.time_seconds ?? 0) ? set : best
-                    );
-
-                    return (
-                      <div className="stat-section">
-
-                        {/* LONGEST DURATION */}
-                        <div
-                          className="stat-card cursor-pointer"
-                          onClick={() => { setScrollToSessionId(longestDuration.session_id); setSelectedTab("history"); }}
-                        >
-                          <p className="stat-label">Longest Duration</p>
-                          <p className="stat-value">{formatDuration(longestDuration.time_seconds!)}</p>
-                        </div>
-                      </div>
-                    );
-                  }
-
                   // Show the stat cards over the whole history, or a note when it has none
-                  const stats = getExerciseStats(history, "all"); // TODO: Replace the text HistoryRange with an enum
+                  const stats = getExerciseStats(history, "all", getExerciseKind(exercise.is_timed, exercise.category)); // TODO: Replace the text HistoryRange with an enum
                   if (!stats) {
                     return <p className="text-page-subtitle text-center py-4">No stats available</p>;
                   }

@@ -1,5 +1,6 @@
 import { ExerciseHistoryEntry } from "../../../types/exercise";
 import { HistoryRange } from "../../../utils/format";
+import { ExerciseKind, EXERCISE_STAT_LABELS } from "../../../types/exerciseStat";
 import { getExerciseStats } from "../../../utils/exerciseStats";
 import ProgressionChart from "../../../components/ProgressionChart";
 import StatCards from "../../../components/StatCards";
@@ -13,6 +14,7 @@ const rangeOptions: { value: HistoryRange; label: string }[] = [
 
 interface StatsTabProps {
   history: ExerciseHistoryEntry[];
+  kind: ExerciseKind;
   loading: boolean;
   range: HistoryRange;
   customStartDate: string;
@@ -24,6 +26,7 @@ interface StatsTabProps {
 
 export default function StatsTab({
   history,
+  kind,
   loading,
   range,
   customStartDate,
@@ -34,7 +37,7 @@ export default function StatsTab({
 }: StatsTabProps) {
 
   // Work out the stat cards and chart for the chosen range
-  const stats = getExerciseStats(history, range);
+  const stats = getExerciseStats(history, range, kind);
 
   return (
     <div className="flex flex-col gap-3">
@@ -96,11 +99,16 @@ export default function StatsTab({
           {/* STAT CARDS */}
           <StatCards cards={stats.cards} onSelectSession={onNavigateToSession} />
 
-          {/* E1RM PROGRESSION CHART */}
-          <ProgressionChart dataPoints={stats.chartPoints} />
+          {/* PROGRESSION CHART */}
+          <ProgressionChart
+            dataPoints={stats.chart.points}
+            title={`${EXERCISE_STAT_LABELS[stats.chart.stat]} Progression`}
+            unit={stats.chart.unit}
+            formatValue={stats.chart.formatValue}
+          />
 
           {/* INSUFFICIENT DATA NOTE */}
-          {stats.chartPoints.length === 1 && (
+          {stats.chart.points.length === 1 && (
             <p className="text-secondary text-sm text-center">Chart requires 2+ time periods to display.</p>
           )}
         </>
