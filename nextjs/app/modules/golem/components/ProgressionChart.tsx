@@ -288,6 +288,8 @@ export default function ProgressionChart({ dataPoints, title, unit, formatValue 
   const plotWidth = plotRight - plotLeft;
   const plotHeight = plotBottom - plotTop;
 
+  const isUnitWide = unit.length * 5 > plotLeft - 6; // Estimate whether the unit is too wide to end at the y-axis
+
   // Map data to SVG coordinates
   const chartPoints: ChartPoint[] = dataPoints.map((point) => ({
     x: plotLeft + ((point.date.getTime() - timeStart) / timeRange) * plotWidth,
@@ -369,7 +371,7 @@ export default function ProgressionChart({ dataPoints, title, unit, formatValue 
         ))}
 
         {/* Y-AXIS UNIT LABEL */}
-        <text x={plotLeft - 6} y={plotTop - 8} textAnchor="end" style={{ fill: "var(--color-gray)", fontSize: 8, fontStyle: "italic" }}>{unit}</text>
+        <text x={isUnitWide ? 0 : plotLeft - 6} y={plotTop - 8} textAnchor={isUnitWide ? "start" : "end"} style={{ fill: "var(--color-gray)", fontSize: 8, fontStyle: "italic" }}>{unit}</text>
 
         {/* X-AXIS DATE LABELS */}
         {labelIndices.map((dataIndex) => (
