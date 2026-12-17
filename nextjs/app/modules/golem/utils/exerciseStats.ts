@@ -3,7 +3,7 @@ import { ExerciseKind, ExerciseStat, ExerciseStats, StatCardData, StatChart } fr
 import { ChartDataPoint } from "../components/ProgressionChart";
 import { calculateEstimatedOneRepMax } from "./calc";
 import { formatDuration, HistoryRange } from "./format";
-import { DISTANCE_UNIT_ABBREV, DistanceUnit, LONG_DISTANCE_UNITS, metersToUnit } from "./units";
+import { DISTANCE_UNIT_ABBREV, DistanceUnit, metersToUnit, SHORT_DISTANCE_UNITS } from "./units";
 
 // A LoggedSet is one working set with the session it was logged in
 type LoggedSet = ExerciseHistorySet & { session_id: string; started_at: Date | null };
@@ -137,19 +137,21 @@ function getLongestDistanceCard(sets: LoggedSet[], distanceUnit: DistanceUnit | 
   return { stat: ExerciseStat.LongestDistance, value: formatDistance(longestSet.distance!, distanceUnit), sessionId: longestSet.session_id, trendPercent: null };
 }
 
-// Work out the best pace of the sets as a card and chart, or null when the distance is neither in kilometers nor miles, or no set has both a time and a distance
+// Work out the best pace of the sets as a card and chart, or null when the exercise does not track distance or no set has both a time and a distance
 function getBestPace(sets: LoggedSet[], range: HistoryRange, distanceUnit: DistanceUnit | null): { card: StatCardData; chart: StatChart } | null {
-  if (!distanceUnit || !LONG_DISTANCE_UNITS.includes(distanceUnit)) return null;
+  if (!distanceUnit) return null;
   const pacedSets = sets.filter((set) => set.time_seconds != null && set.time_seconds > 0 && (metersToUnit(set.distance, distanceUnit) ?? 0) > 0);
   if (pacedSets.length === 0) return null;
 
-  const pace = (set: LoggedSet) => set.time_seconds! / metersToUnit(set.distance, distanceUnit)!; // Seconds per unit
+  const paceDistance = SHORT_DISTANCE_UNITS.includes(distanceUnit) ? 100 : 1; // Distance one pace covers, in the shown unit
+  const pace = (set: LoggedSet) => (set.time_seconds! * paceDistance) / metersToUnit(set.distance, distanceUnit)!; // Seconds per pace distance
   const chartPoints = buildChartPoints(pacedSets, pace, range, true);
   const bestSet = pickBest(pacedSets, pace, true);
   const unitAbbreviation = DISTANCE_UNIT_ABBREV[distanceUnit];
+  const paceUnit = paceDistance === 1 ? unitAbbreviation : `${paceDistance}\u00a0${unitAbbreviation}`; // Put 100 before a short unit, joined by a non-breaking space to avoid a wrap between them
   return {
-    card: { stat: ExerciseStat.BestPace, value: `${formatMinutesSeconds(pace(bestSet))} /${unitAbbreviation}`, sessionId: bestSet.session_id, trendPercent: getTrendPercent(chartPoints) },
-    chart: { stat: ExerciseStat.BestPace, unit: `min/${unitAbbreviation}`, formatValue: formatMinutesSeconds, points: chartPoints },
+    card: { stat: ExerciseStat.BestPace, value: `${formatMinutesSeconds(pace(bestSet))} /${paceUnit}`, sessionId: bestSet.session_id, trendPercent: getTrendPercent(chartPoints) },
+    chart: { stat: ExerciseStat.BestPace, unit: `min/${paceUnit}`, formatValue: formatMinutesSeconds, points: chartPoints },
   };
 }
 
