@@ -25,6 +25,7 @@ export default function Navbar({ children }: NavbarProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isHidden, setIsHidden] = useState(false); // autohide: true while scrolling down
   const [navHeight, setNavHeight] = useState(0);   // measured, used to reclaim space when hidden
+  const [hiddenStatePathname, setHiddenStatePathname] = useState(pathname); // page that isHidden was set on
   const menuButtonRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
 
@@ -45,14 +46,18 @@ export default function Navbar({ children }: NavbarProps) {
     setNavHeight(navRef.current.offsetHeight);
   }, []);
 
-  // Re-arm the autohide baseline on every route change (and initial mount). A
-  // hard reload remounts this component, but a client-side navigation keeps the
-  // scroll listener alive across pages — so without this reset the first scroll
-  // on the NEW page (often a browser-restored / reflowed scroll position) would
-  // be measured against the OLD page's lastScrollY and could wrongly hide the
-  // navbar. Also opens a brief settle window during which we never auto-hide,
-  // so a refresh/partial restore that re-applies a saved scroll position can't
-  // yank the navbar off-screen (the "losing navbar on partial refresh" bug).
+  // Show the navbar on a new page
+  // NOTE: Reset on a new path, as this component stays mounted through a client-side navigation, to avoid a page too
+  // short to scroll keeping a hidden navbar
+  if (hiddenStatePathname !== pathname) {
+    setHiddenStatePathname(pathname);
+    setIsHidden(false);
+  }
+
+  // Restart the autohide from the new page's scroll position and hold off hiding for a moment, on the first load and
+  // on every route change
+  // NOTE: The scroll listener outlives a client-side navigation, and a refresh or partial restore can reapply a saved
+  // scroll position, so both are taken as a start, to avoid either reading as a scroll down that hides the navbar
   useEffect(() => {
     needsBaselineRef.current = true;
     settleUntilRef.current =
@@ -169,6 +174,7 @@ export default function Navbar({ children }: NavbarProps) {
   }
 
   return (
+
     // NAVBAR — in flow at the top of the page (not pinned to the viewport). When
     // hidden it's pulled fully off the top via a negative margin, which reclaims
     // its space in both the normal-flow and flex (app-shell) layouts. No overflow
