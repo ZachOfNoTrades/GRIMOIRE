@@ -34,3 +34,5 @@ cd nextjs && node scripts/regress-ci-runs-precommit-checks.mjs
 cd nextjs && node scripts/regress-quest-habit-tap-coins.mjs
 # Quest habit coin chip regression
 cd nextjs && node scripts/regress-quest-habit-coin-chip.mjs
+# Navbar route change regression
+cd nextjs && node scripts/regress-navbar-route-change.mjs
