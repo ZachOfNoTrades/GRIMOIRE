@@ -5413,6 +5413,10 @@ export function NutritionRow({
   const displayUnit = mode === "percent" ? "%" : unit;
   const displayValue = mode === "percent" ? percentDraft : value;
 
+  // Size the input's right padding to clear the row's unit, which is never narrower than "%"
+  // NOTE: One character of the unit is 0.45rem wide, and 1.25rem holds its inset and the gap before it
+  const inputPaddingRight = `max(2.25rem, ${unit.length * 0.45 + 1.25}rem)`;
+
   return (
     /* NUTRITION ROW */
     <div
@@ -5445,7 +5449,7 @@ export function NutritionRow({
           onChange={(e) => handleInputChange(e.target.value)}
           onFocus={selectOnFocus}
           placeholder="—"
-          style={{ paddingRight: "2.25rem", textAlign: "right" }}
+          style={{ paddingRight: inputPaddingRight, textAlign: "right" }}
         />
         {canToggle ? (
           /* UNIT TOGGLE — flips this row only between absolute and %DV input.
