@@ -36,3 +36,5 @@ cd nextjs && node scripts/regress-quest-habit-tap-coins.mjs
 cd nextjs && node scripts/regress-quest-habit-coin-chip.mjs
 # Navbar route change regression
 cd nextjs && node scripts/regress-navbar-route-change.mjs
+# Debug recording regression
+cd nextjs && node scripts/regress-debug-recording.mjs

@@ -74,6 +74,21 @@ On every push, the `migrations` check builds all six databases from their base s
 
 `sql/flyway/migrate.sh <migrate | baseline | info | validate> [database...]` runs a Flyway command on the databases named in `SQL_<DATABASE>_DB`, with the login in `SQL_SERVER_USER` and `SQL_SERVER_PASSWORD`. It runs Flyway from its official Docker image, pinned by digest.
 
+## Debug Recording
+
+The app records how an account uses it when `is_debug_recording` is 1 on that account's row in `dbo.users`. It is 0 for every account by default, and no page changes it. The server reads the flag again on every request that sends a recording, so clearing it stops recording at once.
+
+- `components/DebugRecorder.tsx` loads the recorder, `lib/debug/recorder.ts`, only for a recorded account.
+- `POST /api/debug/records` stores what the recorder sends in `nextjs/storage/debug/events-<date>.jsonl`, one JSON record a line, by UTC date.
+- Each record holds `at` (the browser's time in milliseconds), `kind`, `view` (the page's path, without its query, and with `[code]` in place of a join code), `page` (a random id of the page load), and `user` (the account's id).
+- A day's file takes no more records once it reaches 20 MB.
+- The production server deletes a day's file 3 days after its day ends. A development server keeps it.
+
+| Kind | Recorded when |
+| --- | --- |
+| `start` | A page load starts recording, with its screen size and browser |
+| `view` | The page changes |
+
 ## Code Conventions
 
 ### Layout

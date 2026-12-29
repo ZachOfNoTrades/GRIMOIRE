@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { JetBrains_Mono } from "next/font/google";
 import Providers from "@/components/Providers";
 import Navbar from "@/components/Navbar";
+import DebugRecorder from "@/components/DebugRecorder";
 import DocumentTitleSync from "@/components/DocumentTitleSync";
 import ThemeSync from "@/components/ThemeSync";
 import "./globals.css";
@@ -62,6 +63,9 @@ export default function RootLayout({
           {/* THEME SYNC — reconciles the painted theme with the preference saved
               for this user (another device may have changed it). */}
           <ThemeSync />
+
+          {/* DEBUG RECORDER */}
+          <DebugRecorder />
 
           <Navbar />
           {children}

@@ -9,6 +9,7 @@ import { startQuestDigestScheduler } from "@/app/modules/quest/lib/digestSchedul
 import { startRuneDigestScheduler } from "@/app/modules/rune/lib/digestScheduler";
 import { startForageCheckinScheduler } from "@/app/modules/forage/lib/checkinScheduler";
 import { startDamnationRetentionScheduler } from "@/app/modules/damnation/lib/retentionScheduler";
+import { startDebugRetentionScheduler } from "@/lib/debug/retentionScheduler";
 
 let bootstrapped = false;
 
@@ -22,6 +23,7 @@ export function bootstrapBackgroundWork(): void {
   startRuneDigestScheduler();
   startForageCheckinScheduler();
   startDamnationRetentionScheduler();
+  startDebugRetentionScheduler();
 }
 
 // Auto-run on import. The root layout is the canonical entry point and only

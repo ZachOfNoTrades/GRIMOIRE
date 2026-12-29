@@ -54,6 +54,21 @@ export async function getUserByEmail(email: string): Promise<User | null> {
   return result.recordset[0];
 }
 
+// Check whether an enabled account is marked for debug recording
+export async function isDebugRecordingUser(id: string): Promise<boolean> {
+  const pool = await getMainConnection();
+  const result = await pool
+    .request()
+    .input("id", id)
+    .query<{ is_debug_recording: boolean }>(
+      `SELECT is_debug_recording
+       FROM users
+       WHERE id = @id AND enabled = 1`
+    );
+
+  return result.recordset[0]?.is_debug_recording === true;
+}
+
 export async function createUser(email: string, name: string): Promise<User> {
   const pool = await getMainConnection();
   const result = await pool
