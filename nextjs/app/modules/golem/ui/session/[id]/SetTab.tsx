@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import NumberField from "@/components/ui/NumberField";
 import Modal from "@/components/Modal";
 import PopoverMenu from "@/components/PopoverMenu";
-import { SegmentWithSets } from "../../../types/segment";
+import { SegmentWithSets, TargetSegmentSet } from "../../../types/segment";
+import { CarriedField, getCarriedValue } from "../../../lib/carriedTargets";
 import { generateUUID } from "../../../utils/id";
 import { DistanceUnit, DISTANCE_UNIT_ABBREV, DEFAULT_SHORT_UNIT, metersToUnit, unitToMeters } from "../../../utils/units";
 
@@ -229,89 +230,18 @@ export default function SetTab({
     // UI hides clear button for any other scenarios
   };
 
-  // When a working set is logged at a value different from its prescribed target, carry that value
-  // forward onto the FOLLOWING target sets that share the same prescribed value (stopping at the first
-  // deviation, so deliberately different prescriptions like back-off sets are preserved). The carried
-  // value is stored in a client-only `carried_*` field (the prescribed value is kept so the placeholder
-  // can show "new (old)"); when there is NO prescription for the field the run is the contiguous
-  // still-unprescribed sets and the placeholder shows just the carried value. This only updates the
-  // displayed placeholder — it is NOT persisted (the segments PUT writes logged sets, never the target),
-  // so it stays frontend-only per design.
-  //
-  // `prescribed` reads the field being carried off a target set; `applyCarry` writes the carried value
-  // (null = clear) back onto one. Weight and RPE each supply their own pair below.
-  type TargetSet = NonNullable<typeof editedSegment.target>["sets"][number];
-  const carryLoggedValueToTargets = (
-    target: typeof editedSegment.target,
-    completedSet: { is_warmup: boolean; set_number: number },
-    loggedValue: number,
-    prescribed: (ts: TargetSet) => number | null,
-    applyCarry: (ts: TargetSet, carried: number | null) => TargetSet,
-  ): typeof editedSegment.target => {
-    if (!target) return target;
-    const originTarget = target.sets.find(
-      (ts) => ts.is_warmup === completedSet.is_warmup && ts.set_number === completedSet.set_number
-    );
-    if (!originTarget) return target;
+  // Find the weight carried onto a target set from the sets logged before it
+  // NOTE: A swapped exercise carries none, as loads don't translate between exercises
+  function getCarriedWeight(targetSet: TargetSegmentSet) {
+    return isCardio || isExerciseSwapped
+      ? null
+      : getCarriedValue(targetSet, editedSegment.target?.sets ?? [], editedSegment.sets, CarriedField.Weight);
+  }
 
-    const runValue = prescribed(originTarget); // the shared PRESCRIBED value following sets must match to follow
-    const isReset = loggedValue === runValue; // logged back to the prescription → clear any prior carry on the run
-
-    // Walk the same-type target sets in order after the completed one; carry (or reset) while their
-    // PRESCRIBED value matches runValue. Compare on the prescription (not the carry) so a re-log re-cascades.
-    const runSetNumbers = new Set<number>();
-    const sameTypeSorted = target.sets
-      .filter((ts) => ts.is_warmup === completedSet.is_warmup && ts.set_number > completedSet.set_number)
-      .sort((a, b) => a.set_number - b.set_number);
-    for (const ts of sameTypeSorted) {
-      if (prescribed(ts) !== runValue) break; // first deviation ends the run (preserve back-offs etc.)
-      runSetNumbers.add(ts.set_number);
-    }
-    if (runSetNumbers.size === 0) return target;
-
-    return {
-      ...target,
-      sets: target.sets.map((ts) =>
-        ts.is_warmup === completedSet.is_warmup && runSetNumbers.has(ts.set_number)
-          ? applyCarry(ts, isReset ? null : loggedValue)
-          : ts
-      ),
-    };
-  };
-
-  // Weight carry — a prescribed weight of 0 means "no target", so a run of still-zero sets carries the
-  // bare logged weight. Nothing to carry without a real logged weight to propagate.
-  const carryLoggedWeightToTargets = (
-    target: typeof editedSegment.target,
-    completedSet: { is_warmup: boolean; set_number: number },
-    loggedWeight: number,
-  ): typeof editedSegment.target =>
-    loggedWeight <= 0
-      ? target
-      : carryLoggedValueToTargets(
-          target,
-          completedSet,
-          loggedWeight,
-          (ts) => ts.weight,
-          (ts, carried) => ({ ...ts, carried_weight: carried }),
-        );
-
-  // RPE carry — logging an effort other than the prescribed one bumps the remaining sets' RPE target
-  // (e.g. a null-weight 30s @ 7RPE x2 logged at 7.5 makes set 2 a 7.5RPE target). Unlike weight this is
-  // NOT gated on the exercise being swapped: a rating of perceived exertion carries across exercises,
-  // a load does not.
-  const carryLoggedRpeToTargets = (
-    target: typeof editedSegment.target,
-    completedSet: { is_warmup: boolean; set_number: number },
-    loggedRpe: number,
-  ): typeof editedSegment.target =>
-    carryLoggedValueToTargets(
-      target,
-      completedSet,
-      loggedRpe,
-      (ts) => ts.rpe,
-      (ts, carried) => ({ ...ts, carried_rpe: carried }),
-    );
+  // Find the RPE carried onto a target set from the sets logged before it, on a swapped exercise too
+  function getCarriedRpe(targetSet: TargetSegmentSet) {
+    return getCarriedValue(targetSet, editedSegment.target?.sets ?? [], editedSegment.sets, CarriedField.Rpe);
+  }
 
   const handleToggleSetCompleted = (setId: string) => {
     const set = editedSegment.sets.find((s) => s.id === setId);
@@ -341,10 +271,10 @@ export default function SetTab({
         if (targetSetData) {
           return {
             ...set,
-            weight: set.weight > 0 ? set.weight : (isExerciseSwapped ? 0 : (targetSetData.carried_weight ?? targetSetData.weight)),
+            weight: set.weight > 0 ? set.weight : (isExerciseSwapped ? 0 : (getCarriedWeight(targetSetData) ?? targetSetData.weight)),
             reps: isTimed ? set.reps : ((set.reps != null && set.reps > 0) ? set.reps : targetSetData.reps),
             time_seconds: !isTimed ? set.time_seconds : ((set.time_seconds != null && set.time_seconds > 0) ? set.time_seconds : targetSetData.time_seconds),
-            rpe: set.rpe !== null ? set.rpe : (targetSetData.carried_rpe ?? targetSetData.rpe),
+            rpe: set.rpe !== null ? set.rpe : (getCarriedRpe(targetSetData) ?? targetSetData.rpe),
             is_completed: true,
           };
         }
@@ -353,18 +283,7 @@ export default function SetTab({
         return { ...set, is_completed: true };
       });
 
-      // Carry the just-logged weight onto the remaining target sets (display-only) for weight-based
-      // exercises whose target still translates (not a cardio slot, not a swapped exercise), then carry
-      // the logged RPE the same way (which applies to every exercise, swapped or not).
-      const completedSet = updatedSets.find((s) => s.id === setId);
-      const weightCarriedTarget = (!isCardio && !isExerciseSwapped && completedSet)
-        ? carryLoggedWeightToTargets(editedSegment.target, completedSet, completedSet.weight)
-        : editedSegment.target;
-      const updatedTarget = (completedSet && completedSet.rpe != null)
-        ? carryLoggedRpeToTargets(weightCarriedTarget, completedSet, completedSet.rpe)
-        : weightCarriedTarget;
-
-      const updatedSegment = { ...editedSegment, target: updatedTarget, sets: updatedSets };
+      const updatedSegment = { ...editedSegment, sets: updatedSets };
       setEditedSegment(updatedSegment);
       onAutoSave(updatedSegment);
 
@@ -510,8 +429,8 @@ export default function SetTab({
     // prescribed weight, or "-" when there's none / the exercise was swapped.
     let weightPlaceholder = "-";
     if (targetSet && !isExerciseSwapped) {
-      const carried = targetSet.carried_weight ?? null;
-      if (carried != null && carried > 0) {
+      const carried = getCarriedWeight(targetSet);
+      if (carried != null) {
         weightPlaceholder = targetSet.weight > 0 ? `${carried} (${targetSet.weight})` : String(carried);
       } else if (targetSet.weight > 0) {
         weightPlaceholder = String(targetSet.weight);
@@ -523,7 +442,7 @@ export default function SetTab({
     // there's none. Not suppressed on a swapped exercise — effort ratings translate, loads don't.
     let rpePlaceholder = "-";
     if (targetSet) {
-      const carriedRpe = targetSet.carried_rpe ?? null;
+      const carriedRpe = getCarriedRpe(targetSet);
       if (carriedRpe != null) {
         rpePlaceholder = targetSet.rpe != null ? `${carriedRpe} (${targetSet.rpe})` : String(carriedRpe);
       } else if (targetSet.rpe != null) {
