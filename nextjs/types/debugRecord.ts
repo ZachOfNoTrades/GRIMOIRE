@@ -4,3 +4,9 @@ export interface DebugRecord {
   kind: string; // For example, `view` = a page was opened
   [field: string]: unknown;
 }
+
+// A Debug Record Page is the records of one page load that wait to be sent
+export interface DebugRecordPage {
+  page: string; // Random id of the page load
+  records: DebugRecord[];
+}

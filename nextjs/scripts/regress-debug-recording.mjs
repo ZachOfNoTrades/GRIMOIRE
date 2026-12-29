@@ -31,7 +31,7 @@ const stand_ins = {
   'next/server': { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
 };
 
-// Run a TypeScript file of the app in the temporary data folder, loading each file once
+// Run a TypeScript file of the app in the temporary data folder, loading each file once unless it is taken out of loaded
 const loaded = new Map();
 function Load(file) {
   if (loaded.has(file)) return loaded.get(file).exports;
@@ -116,12 +116,21 @@ try {
   let SendNow;
   let status = 500;
   const sent = [];
-  Object.defineProperty(globalThis, 'navigator', { value: { maxTouchPoints: 0, userAgent: 'check' }, configurable: true });
-  globalThis.window = { innerWidth: 390, innerHeight: 844, devicePixelRatio: 2 };
+  const beacons = [];
+  const page_navigator = { maxTouchPoints: 0, userAgent: 'check', onLine: true, sendBeacon: (path, body) => beacons.push(body) > 0 };
+  Object.defineProperty(globalThis, 'navigator', { value: page_navigator, configurable: true });
+  globalThis.window = Object.assign(new EventTarget(), { innerWidth: 390, innerHeight: 844, devicePixelRatio: 2 });
+  globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  const storage_methods = {
+    getItem(key) { return this[key] ?? null; },
+    setItem(key, value) { this[key] = value; },
+    removeItem(key) { delete this[key]; },
+  };
+  Object.defineProperty(globalThis, 'localStorage', { value: Object.create(storage_methods), configurable: true });
   globalThis.setInterval = (Tick) => ((SendNow = Tick), 0);
   globalThis.fetch = async (path, { body }) => {
     sent.push(JSON.parse(body).records.map((record) => `${record.kind} ${record.view}`).join(', '));
-    return { status };
+    return { status, ok: status < 300 };
   };
   const Settle = () => new Promise((resolve) => setImmediate(resolve));
   recorder.startRecorder('/dashboard');
@@ -136,11 +145,40 @@ try {
   SendNow();
   await Settle();
   Check('records the server took are not sent again', sent.length === 2);
-  recorder.recordView('/settings');
+
+  // Close the page online, then two pages offline, each with its own copy of the recorder
+  const Leave = () => window.dispatchEvent(new Event('pagehide'));
+  recorder.recordView('/closing');
+  Leave();
+  Check('a closing page sends its records', beacons.length === 1 && (await beacons[0].text()).includes('/closing'));
+  Leave();
+  Check('records a closing page sent are not sent again', beacons.length === 1 && Object.keys(localStorage).length === 0);
+  page_navigator.onLine = false;
+  recorder.recordView('/offline-first');
+  loaded.delete('lib/debug/recorder.ts');
+  const second_recorder = Load('lib/debug/recorder.ts');
+  second_recorder.startRecorder('/offline-second');
+  Leave();
+  const stored = Object.keys(localStorage).map((key) => localStorage[key]).join();
+  Check('two pages closed offline both keep their records', stored.includes('/offline-first') && stored.includes('/offline-second'));
+
+  // Open another page back online, with one stored page past the time it is kept
+  page_navigator.onLine = true;
+  localStorage['grimoire.debug-records.expired-page'] = JSON.stringify({ savedAt: 0, records: [{ at: 1, kind: 'view', view: '/expired' }] });
+  loaded.delete('lib/debug/recorder.ts');
+  const next_recorder = Load('lib/debug/recorder.ts');
+  sent.length = 0;
+  next_recorder.startRecorder('/next');
+  SendNow();
+  await Settle();
+  Check('the next page sends the stored records', ['/offline-first', '/offline-second', '/next'].every((view) => sent.join().includes(view)));
+  Check('stored records past their time are dropped', !sent.join().includes('/expired') && Object.keys(localStorage).length === 0);
+  next_recorder.recordView('/settings');
+  localStorage['grimoire.debug-records.other-page'] = JSON.stringify({ savedAt: Date.now(), records: [] });
   status = 403;
   SendNow();
   await Settle();
-  Check('a refused account stops recording', !recorder.isRecording());
+  Check('a refused account stops recording and stores nothing', !next_recorder.isRecording() && Object.keys(localStorage).length === 0);
 } finally {
   rmSync(data_path, { recursive: true, force: true });
 }

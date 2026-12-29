@@ -80,6 +80,7 @@ The app records how an account uses it when `is_debug_recording` is 1 on that ac
 
 - `components/DebugRecorder.tsx` loads the recorder, `lib/debug/recorder.ts`, only for a recorded account.
 - `POST /api/debug/records` stores what the recorder sends in `nextjs/storage/debug/events-<date>.jsonl`, one JSON record a line, by UTC date.
+- Records are sent every 10 seconds, and when the page is hidden or closed. Those that cannot be sent wait in browser storage for up to 3 days.
 - Each record holds `at` (the browser's time in milliseconds), `kind`, `view` (the page's path, without its query, and with `[code]` in place of a join code), `page` (a random id of the page load), and `user` (the account's id).
 - A day's file takes no more records once it reaches 20 MB.
 - The production server deletes a day's file 3 days after its day ends. A development server keeps it.
@@ -88,6 +89,7 @@ The app records how an account uses it when `is_debug_recording` is 1 on that ac
 | --- | --- |
 | `start` | A page load starts recording, with its screen size and browser |
 | `view` | The page changes |
+| `visibility` | The page is hidden or shown again |
 
 ## Code Conventions
 
